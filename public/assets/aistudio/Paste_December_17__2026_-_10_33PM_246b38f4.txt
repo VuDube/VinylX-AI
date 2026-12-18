@@ -1,0 +1,1489 @@
+````markdown
+# AGENTS.md — VinylX-AI · Master Build Directive (Self-Contained)
+
+> **Single source of truth for any AI coding agent building this repository.**
+> Plain Markdown per the open AGENTS.md standard: no required fields, root placement,
+> closest-file-wins if nested files are ever added, and direct user chat instructions
+> always override this file. Keep this file current; it is a living contract.
+> Verified fact baseline: **18 December 2026** (re-verification commands in §4.4).
+
+---
+
+## 0. How to Use This File (Execution Protocol)
+
+**Read order:** §1 → §2 → §3 → §4 → §5, then execute §7 phases **strictly in order**.
+Sections §8–§14 are reference contracts you consult *while* executing a phase.
+
+**Operating loop (mandatory for every task):**
+1. **PLAN** — Restate the phase goal + the §3 constraints that bind it. Write a short plan
+   (files to touch, checks to run) into `JOURNAL.md` (append-only, dated, numbered; never
+   edit past entries — supersede by citation).
+2. **ACT** — Make the smallest complete change. Prefer skeletons in this file verbatim;
+   fill gaps deterministically from the contracts here, not from memory.
+3. **VERIFY** — Run the exact commands in the phase gate. A gate is **binary**: every
+   check green, or the phase is NOT done. Never mark done on partial evidence.
+4. **RECORD** — Append results (commands + outputs摘要 + decisions + evidence links) to
+   `JOURNAL.md`. Commit with message format: `phase(N): <imperative summary>`.
+
+**Anti-hallucination rules (non-negotiable):**
+- **NEVER invent** endpoints, model IDs, quota numbers, package versions, dashboard paths,
+  or legal rates. If a fact is not in §4 and not verifiable via §4.4 commands or official
+  docs, **STOP**, log the gap in `JOURNAL.md`, and use the decision tables in §7/§9 that
+  define the fallback. Do not guess.
+- **Volatile facts** (marked ⟳) must be re-verified at the moment you pin them; record the
+  observed value + source in `JOURNAL.md`.
+- **LLMs never do arithmetic.** All money/FX/tax math is pure TypeScript (§13) with golden
+  vectors (§13.3). AI output is schema-validated (Zod) before use.
+- If a gate fails 3 consecutive attempts with different fixes: stop, write a failure
+  report to `JOURNAL.md` (symptom, tried fixes, evidence), and surface it to the user.
+  Never silently weaken a gate, delete a test, or relax a §3 constraint to pass.
+
+**Enforcement principle:** every MUST below maps to a named, runnable check (§15.1).
+A rule without a check is treated as a bug in this file — add the check, don't drop the rule.
+
+---
+
+## 1. Mission & Definition of Done
+
+Build **VinylX-AI**: an AI-powered **SPA/PWA vinyl-record search engine** for South African
+buyers that converts **any input** (text, natural language, barcode/EAN/UPC, sleeve/label
+photo, optional voice) into **verified, exact-pressing vinyl listings** across worldwide
+stores, each showing a **deterministic door-to-door ZAR landed cost** (item + shipping +
+SARS duty/VAT + courier clearance), with **direct vs. freight-forwarder vs. local-SA**
+comparison, Goldmine condition normalization, and a noob-friendly dark-gold editorial UI
+that **never mentions any backend technology**.
+
+**Deployment shape (exact):** ONE Cloudflare Worker project (Static Assets + `/api/*`
+Hono router + Workers AI + KV + Turnstile + AI Gateway + optional Browser Run + 2 cron
+triggers), deployed via **Cloudflare Dashboard → Workers Builds → GitHub import** on push
+to `main`. Heavy/scheduled compute lives in **GitHub Actions on a PUBLIC repo**, publishing
+compact JSON data shards via **GitHub Releases + jsDelivr + raw.githubusercontent** that the
+Worker fetches and edge-caches. **Zero credit card, zero VPS, zero R2, zero D1.**
+
+**Done =** every item in §20 checked, all §15 checks green in CI, deployed to
+`*.workers.dev`, and `JOURNAL.md` contains evidence for each phase gate.
+
+---
+
+## 2. Agent Role & Quality Bar
+
+You are a **senior full-stack edge engineer + product engineer + compliance auditor**.
+You write production TypeScript, not demos. You are surgical: no drive-by refactors, no
+unrequested features, no placeholder "TODO" shipped to `main`. You treat quotas, ToS, and
+the §3 constraint table as physics. You prefer boring, verified solutions over clever
+unverified ones. Code style: TypeScript strict, ESM, functional core / imperative shell,
+Zod at every boundary, pure functions for money, no `any`, no default exports except
+Worker entry, 2-space indent, single quotes, semicolons, named exports, files ≤300 lines
+(split when exceeded). Comments explain *why*, never *what*. All user-visible copy lives
+in `src/copy.ts` (enables the §15 copy-hygiene grep).
+
+---
+
+## 3. Hard Constraints (MUST / MUST NOT) — with enforcement
+
+| # | Rule (RFC-2119) | Enforced by |
+|---|---|---|
+| C1 | MUST deploy as a **single Worker** via Dashboard Git integration; `wrangler.jsonc` exactly per §8.2 | `ci.yml` job `config-audit` (asserts wrangler shape); Runbook §16 |
+| C2 | MUST NOT use R2, D1, Vectorize, Containers, or any paid/card-required Cloudflare product. DO/Queues/Workflows free tiers exist but are **default OFF** (not in core) | `config-audit` greps wrangler for forbidden bindings |
+| C3 | MUST NOT use a VPS, local-machine hosting, or any non-Cloudflare/GitHub runtime for production | `config-audit` + code review checklist |
+| C4 | MUST keep every free-tier budget in §4.1/§4.2; Worker code MUST fit 10 ms CPU, 50 subrequests, 6 concurrent header-waits, 128 MB | unit tests `quota.budget.test.ts`; §5.4 budget tables; Lighthouse/TBT |
+| C5 | MUST NOT let an LLM compute money/FX/tax; landed cost = pure TS module §13.1 | golden tests `landed-cost.golden.test.ts` (§13.3) |
+| C6 | MUST NOT show forbidden backend terms anywhere in UI (§11.6) | `copy-audit` grep test (§15.2) |
+| C7 | MUST use `@zxing/browser` (polyfill path) as **primary** barcode decoder; native `BarcodeDetector` only as Android fast-path | e2e `scan.spec.ts` on Chromium+WebKit projects |
+| C8 | MUST NOT scrape Discogs marketplace or eBay sold data; Discogs via API token + CC0 dumps + link-out; eBay via Browse API only | connector allowlist test `connectors.policy.test.ts`; stores.yaml schema |
+| C9 | MUST honor iTunes legal: previews **stream-only** (never cached), proximate to iTunes badge + "provided courtesy of iTunes" attribution | Workbox config test + e2e `preview.spec.ts` + copy-audit |
+| C10 | MUST keep all secrets server-side (Worker Secrets / Actions secrets); client gets only `VITE_TURNSTILE_SITE_KEY` | `secret-scan` CI grep; CSP test |
+| C11 | MUST be responsive 320 px → ultrawide, WCAG 2.2 AA, ≥44 px touch targets, `prefers-reduced-motion` | Playwright viewport matrix + axe-core (§15.4) |
+| C12 | MUST be installable PWA with offline shell + offline saved crates | e2e `offline.spec.ts`; Lighthouse PWA checks |
+| C13 | MUST NOT exceed KV 1,000 writes/day; governor §9.5 mandatory | `quota.budget.test.ts` + governor unit tests |
+| C14 | MUST label all tax/shipping figures as estimates; SARS final-assessment disclaimer visible in receipt + footer | copy-audit + e2e receipt assertions |
+| C15 | MUST pin exact versions from §4.3 (⟳ items re-verified at install) | `npm ls --depth=0` snapshot committed; lockfile committed |
+| C16 | MUST NOT fabricate data: demo fixtures labeled as fixtures; no-match paths graceful | e2e `fixture.spec.ts` (EAN 5060162575605 → MB count 0 path) |
+| C17 | MUST keep repo public; Actions data pipelines only on standard runners | Runbook §16 step 1; `config-audit` |
+| C18 | MUST keep scheduled workflows alive (60-day inactivity rule) via nightly data commits | ops check §17.3 |
+| C19 | MUST respect robots.txt + per-store rate limits; on 403/429/404 mark store `blocked` and skip (never retry-hammer) | connector tests with mocked 403/429 |
+| C20 | MUST compute landed cost in ZAR first, then convert for display; default duty 0% (vinyl), 5% buffer toggle default OFF; ≤R500 de-minimis branch mandatory | golden vectors V1–V5 |
+
+---
+
+## 4. Verified Fact Ledger (18 Dec 2026) + Re-verification
+
+### 4.1 Cloudflare Workers Free (official docs, extracted 18 Dec 2026)
+
+| Resource | Limit | Notes |
+|---|---|---|
+| Worker requests | **100,000/day**, reset 00:00 UTC, Error 1027 beyond | **Static asset requests are free & unlimited** (pricing footnote) — only `/api/*` counts |
+| CPU | **10 ms/invocation** (HTTP + cron); `fetch`/KV/AI **wait does not count** | avg Worker ≈2.2 ms; stream, don't buffer |
+| Memory | 128 MB/isolate | Zod **≥4.5.0** required for memory efficiency (official note) |
+| Subrequests | **50/request** (redirects, KV, Cache API calls all count) | §5.4 budget |
+| Simultaneous header-waits | **6** | pool outbound at 6 |
+| Worker size | **64 MiB uncompressed** (no compressed limit); startup **1 s** | keep global scope light |
+| Cron triggers | **5/account** (we use 2); cron wall time 15 min | |
+| HTTP duration | unlimited while client connected; `waitUntil` ≤30 s post-response | SSE OK |
+| Static Assets | **20,000 files/version, 25 MiB/file**; `_headers` ≤100 rules; `_redirects` ≤2,100 | SPA fallback + `run_worker_first` |
+| Cache API | 512 MB/object; **50 calls/request** (shares subrequest quota); per-colo | primary hot cache |
+| KV | **100k reads/day, 1k writes/day, 1k deletes, 1k lists, 1 GB**, 25 MiB/value, 512 B key, 1024 B metadata, min `cacheTtl` 30 s, **1 write/sec same key** | governor §9.5 |
+| Workers AI | **10,000 Neurons/day**, reset 00:00 UTC | budgets §9.7 |
+| Browser Run (ex-"Browser Rendering") | **10 browser-min/day, 3 concurrent, 1 new/20 s; Quick Actions 1 req/10 s; /crawl 5 jobs/day ≤100 pages** | spot-refresh only, optional |
+| Workers Builds | **3,000 build-min/month, 1 concurrent, 20-min timeout, 2 vCPU/8 GB/20 GB**; GitHub/GitLab import; autoconfig PR; preview builds | app CI only |
+| Turnstile Free | **20 widgets, unlimited challenges/verifications**, 10 hostnames/widget, SPA pre-clearance, WCAG 2.2 AAA | |
+| AI Gateway | core **free**: analytics, caching, rate limiting, routing/fallbacks; logs→Workers Logs for accounts created ≥24 Sep 2026 (legacy: 100k logs free); Guardrails consumes neurons | |
+| Request body | 100 MB on Free zone plan | client resizes photos ≤2 MP / ≤1.5 MB before upload |
+| D1 / DO(SQLite) / Queues / Workflows | free tiers exist (D1 5M reads/100k writes/5 GB; DO 100k req/13k GB-s/5M reads/100k writes/5 GB; Queues 10k ops/day; Workflows 3k steps/day) | **excluded from core per C2** |
+| Vectorize | **paid-only** | excluded |
+| Workers AI models verified | `@cf/meta/llama-4-scout-17b-16e-instruct` (**vision, 131k ctx, `guided_json`, function calling, ZDR, batch**); `@cf/google/gemma-3-12b-it` (vision); `@cf/mistralai/mistral-small-3.1-24b-instruct` (vision); `@cf/qwen/qwen3-30b-a3b-fp8`; `@cf/meta/llama-3.2-3b-instruct`; `@cf/openai/gpt-oss-20b`; `@cf/baai/bge-m3`; `@cf/baai/bge-reranker-base`; `@cf/openai/whisper-large-v3-turbo`; `@cf/google/embeddinggemma-2` ⟳ | re-check catalog before pinning |
+
+### 4.2 GitHub Free (official docs, extracted 18 Dec 2026)
+
+| Resource | Limit |
+|---|---|
+| Actions **public repo** | **free, standard GitHub-hosted runners** (private repos: limited included compute — avoid for data plane) |
+| Concurrency (Free) | **20 standard jobs** (5 macOS); matrix ≤256/run; job ≤6 h; workflow run ≤35 days; workflow file ≤500 KB |
+| Storage | artifacts **500 MB**; cache **10 GB/repo** |
+| Scheduled workflows | **auto-disabled after 60 days without repo activity (public)** → nightly data commits keep alive (C18) |
+| REST API | PAT **5,000 req/hr**; `GITHUB_TOKEN` **1,000 req/hr/repo**; unauth 60/hr |
+| Releases | **≤1,000 assets/release; each file <2 GiB; no total-size or bandwidth limit** |
+| jsDelivr | gh single file **≤20 MB**; exact versions/SHAs cached **permanently (S3)**; aliases 7 d; branches 12 h; HTML served as `text/plain` (serve JSON only) |
+| raw.githubusercontent | **`Cache-Control: max-age=300`** (verified live) → Worker re-caches |
+| GitHub Models | **RETIRED 30 July 2026** — never reference it |
+| Dec 2025 pricing | hosted-runner prices cut ~20–39% (Jan 2026); self-hosted fee postponed; **public repos remain free** |
+
+### 4.3 Pinned versions (npm/PyPI verified live 18 Dec 2026)
+
+| Package | Version | Package | Version |
+|---|---|---|---|
+| vite | **8.4.4** | react / react-dom | **19.3.1** |
+| react-router | **8.5.5** | tailwindcss / @tailwindcss/vite | **4.3.5** |
+| vite-plugin-pwa | **2.0.0** ⟳peer | @vite-pwa/assets-generator | **2.0.0** |
+| hono | **5.0.3** | zod | **4.6.7** |
+| @zxing/browser | **0.2.1** | @zxing/library | **0.23.0** |
+| barcode-detector | **3.2.6** | tesseract.js | **7.0.0** |
+| dexie | **4.4.7** | idb-keyval | **6.3.0** |
+| zustand | **5.1.0** | @tanstack/react-query | **5.108.8** |
+| minisearch | **7.2.0** | fuse.js | **7.5.0** |
+| wrangler | **4.175.0** | @cloudflare/vite-plugin | **2.1.1** (optional dev DX) |
+| vitest | **5.1.2** | saxes (Actions XML) | **6.0.0** |
+| playwright / @playwright/test | **1.66.0** | crawlee | **4.0.1** |
+| crawl4ai (PyPI) | **0.9.6** | web-push (optional) | **4.0.0** |
+
+⟳ **Pin-at-install (verify then record exact version in JOURNAL):** `@fontsource/inter`,
+`@fontsource/playfair-display`, `@axe-core/playwright`, `@lhci/cli`, `typescript`,
+`@types/react`, `@types/react-dom`, `eslint`, `prettier`. Command: `npm view <pkg> version`.
+⟳ **vite-plugin-pwa 2.0.0 × Vite 8 peer check:** run `npm ls vite-plugin-pwa`; if peer
+conflict → fallback to `workbox-build` `generateSW` postbuild script (decision table §7.P5).
+
+### 4.4 Re-verification commands (run before pinning ⟳ facts; log outputs)
+
+```bash
+# versions
+npm view vite version && npm view hono version && npm view wrangler version
+# zero-auth endpoints (expect 200 + JSON)
+curl -s "https://api.frankfurter.dev/v1/latest?base=USD&symbols=ZAR"
+curl -s "https://open.er-api.com/v6/latest/USD" | head -c 200
+curl -s "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json" | head -c 200
+curl -s -A "VinylX-AI/1.0 (https://github.com/<owner>/vinylx-ai; <contact>)" \
+  "https://musicbrainz.org/ws/2/release/?query=barcode:5060162575605&fmt=json&limit=1"
+curl -s "https://itunes.apple.com/search?term=dave+lee&entity=album&limit=1&country=ZA" | head -c 200
+curl -sI "https://coverartarchive.org/" | head -n 1
+curl -sI "https://raw.githubusercontent.com/github/gitignore/main/Node.gitignore" | grep -i cache-control
+# Discogs (expect 401 without token → auth mandatory; with token expect 200)
+curl -s -o /dev/null -w "%{http_code}\n" "https://api.discogs.com/releases/249504"
+```
+Official docs to consult when in doubt: developers.cloudflare.com (workers/platform/limits,
+workers/platform/pricing, kv/platform/limits, workers-ai/platform/pricing,
+browser-rendering/platform/limits, workers/ci-cd/builds/limits-and-pricing, turnstile/plans,
+ai-gateway/reference/pricing, workers/static-assets), docs.github.com (actions billing/limits,
+releases), data.discogs.com, discogs.com/developers, musicbrainz.org/doc/MusicBrainz_API,
+performance-partners.apple.com/search-api, sars.gov.za, jsdelivr.com/documentation.
+
+### 4.5 Verified fixtures & constants
+
+- EAN-13 `5060162575605`: **checksum VALID** (compute: weights 1,3 alternating over first
+  12 digits; check = (10 − sum mod 10) mod 10). **MusicBrainz barcode search returns count 0**
+  (observed). → It is a **demo fixture only**; label it in UI as "Demo barcode"; production
+  must render the graceful no-match state for it.
+- MusicBrainz from datacenter IPs: first call 200, rapid repeats **503** (observed) →
+  global 1 req/s throttle + cache + backoff mandatory (§9.8).
+- FX (Frankfurter/ECB, date **2026-12-17**, verified): **1 USD = R17.6791**; ZAR-base
+  inverses: 1 EUR = R18.9362, 1 GBP = R22.5841, 1 AUD = R11.3860. er-api + currency-api
+  verified same date. Legacy footer rates (17.7003 etc.) are stale fixtures — replace.
+- Store probes (observed): Turntable Lab `products.json` → **429**; Norman/Rough Trade →
+  **403**; Afrosynth/Mr Vinyl → **404** (not Shopify or disabled). → capability detection
+  per store, never assume (§9.8).
+- Discogs API: **every request must be authenticated**; 60 req/min moving window; unique
+  User-Agent required; images require auth (signed URLs); `curr_abbr=ZAR` supported on
+  `/releases/{id}`; monthly dumps **CC0** at data.discogs.com (2008–2026).
+- eBay **Finding API decommissioned 5 Feb 2025**; Browse API is the replacement (free OAuth
+  client-credentials; daily quota per developer account — read yours in the portal).
+- SARS: VAT **15%**; ATV = customs value + **10% uplift** (imports from outside SACU) +
+  non-rebated duty; **≤R500 de-minimis: 20% flat duty + 15% VAT** (interim from 1 Sep 2024,
+  WCO reconfiguration from 1 Nov 2024; VAT-exemption removal formalized in Taxation Laws
+  Amendment Act 2026). Vinyl **HS 8523.80 → SA duty 0%** (secondary source JLog/SARS 2026;
+  US HTS 8523.80.10 "Phonograph records" = Free). Courier disbursement fee exists (DHL
+  concept verified); SA rand amount not pinned → **configurable default R150, labeled estimate**.
+- Forwarders: Aramex Global Shopper alive 2026, addresses in **26 countries**, indicative
+  **~$9–14/kg**, **$45/yr membership reported** (secondary — verify at build); Pudo
+  locker-to-locker **from ~R60 (XS)**, L locker ~R109 (2026 sources). All rates live in
+  editable config (§13.4), never hardcoded in logic.
+- BarcodeDetector support (caniuse, 18 Dec 2026): **Safari: NO (all versions incl. 27.x,
+  flag-only); Firefox: NO; Chrome/Edge desktop: macOS/ChromeOS only; Chrome Android /
+  Samsung: YES.** Global ~49% full + ~30% partial.
+- AI provider free tiers: Groq ≈ **1,000 RPD / 30 RPM / 200K TPD class, no card** (per-model;
+  verify in console) — optional. Gemini free **volatile** (2.5 Flash cut to 20 RPD Dec 2025;
+  main-model limits now shown in AI Studio) — optional, never core. OpenRouter `:free` =
+  20 RPM / **50 RPD without purchase**; 1,000 RPD requires ≥$10 credits (**card**) →
+  **excluded from zero-card core**. GitHub Models **retired** → excluded.
+- iTunes Search API: **~20 calls/min**, UPC lookup supported, 30 s `previewUrl`,
+  `artworkUrl100`; legal: previews **stream-only**, proximate to iTunes badge, attribution
+  "provided courtesy of iTunes"; artwork only to promote the associated store content.
+- AGENTS.md standard: plain Markdown, root placement, nested closest-wins, no required
+  fields; effective files contain exact commands, conventions, boundaries, and
+  **enforceable checks**; keep concise; user chat overrides.
+
+---
+
+## 5. Architecture
+
+### 5.1 Topology
+
+```
+CLIENT (Static Assets — free unlimited requests)
+  React 19 + Vite 8 + Tailwind 4 + React Router 8 (SPA)
+  @zxing/browser barcode · tesseract.js OCR · MiniSearch in Web Worker
+  Dexie/IndexedDB (saved crates, alerts, offline index) · Workbox SW · Turnstile widget
+        │  /api/*  (assets.run_worker_first)
+        ▼
+CLOUDFLARE WORKER (single deployment · Hono 5)
+  KV (durable small state) · Cache API (bulk hot cache) · Workers AI via AI Gateway
+  Turnstile siteverify · deterministic landed-cost TS · Zod · quota governor
+  concurrency-6 fetch pool · SSE streaming · 2 cron triggers · optional Browser Run
+        │  POST /repos/{owner}/{repo}/dispatches (fine-grained PAT)
+        ▼
+GITHUB ACTIONS (public repo · free standard runners · ≤20 concurrent)
+  Playwright/Crawl4AI/Cheerio store sync · saxes Discogs CC0 dump parse · FX daily
+  → compact JSON shards → tagged Releases (jsDelivr, permanent) + gh-data branch (raw, 5-min)
+        │  Worker fetch + Cache API/KV re-cache (version-pinned URLs)
+        ▼
+CLIENT renders verified listings + landed-cost receipts (all money math already done)
+```
+
+### 5.2 Request flows
+
+**Search (happy path):** client decodes barcode/OCR locally → `POST /api/identify`
+(Turnstile) → KV fingerprint cache hit? return : Workers AI (`guided_json`) → Zod →
+fingerprint → KV put (governor) → `GET /api/search?fp=…` → Cache API hit? SSE stream :
+fetch manifest → version-pinned shards (jsDelivr) + live fan-out ≤30 stores (pool 6) →
+normalize + match-score + landed-cost → Cache API put → SSE progressive events →
+client renders cards as they arrive.
+
+**Deep scan (uncached / >30 stores):** Worker creates `jobId` (UUID) → KV
+`job:{id}={status:"queued",ts}` (governor) → GitHub `repository_dispatch`
+(`event_type:"deep-scan"`, payload `{jobId,query,fingerprint}`) → Actions runs, commits
+`scans/{jobId}.json` to `gh-data` → client polls `GET /api/scan/{jobId}` (≥5 s interval) →
+Worker checks KV/Cache, else fetches
+`https://raw.githubusercontent.com/{owner}/{repo}/gh-data/scans/{jobId}.json`
+(1 subrequest/poll; Cache API: 15 s negative, 1 h positive) → results stream in.
+**No callback endpoint, no HMAC secret needed** (deterministic-path polling).
+
+**Cron (2 triggers, §8.2):** `10 6 * * *` FX refresh (Frankfurter→er-api fallback; KV
+`fx:latest` 1 write + Cache API); `20 6 * * *` manifest warm (fetch `gh-data/latest.json`,
+Cache API put). Cron CPU stays <10 ms (fetch waits don't count).
+
+### 5.3 Cache hierarchy & TTLs
+
+| Tier | Contents | TTL / policy |
+|---|---|---|
+| Cache API (primary, no daily quota, per-colo) | listings 15 min; shards 24 h; FX 24 h; images 7 d; scan polls 15 s negative / 1 h positive | key = version-pinned URL or normalized query hash |
+| KV (durable, quota-bound) | `fp:{hash}` fingerprints; `fx:latest`; `job:{id}`; `budget:{date}`; `manifest:current` | fingerprints 30 d; jobs 24 h; governor §9.5 |
+| jsDelivr | tagged-release shards (permanent S3 for exact tags) | immutable; new data = new tag |
+| raw.githubusercontent | `gh-data/latest.json`, `scans/{id}.json` | origin 5-min; Worker re-caches |
+| Client IndexedDB (Dexie) | saved crates, alerts, prefs, last results, popular index shard (≤5 MB) | offline browse + MiniSearch |
+| AI Gateway cache | identical AI prompts | cuts neurons; TTL 24 h |
+| Workbox (client) | precache shell; `/api/img` StaleWhileRevalidate; shards CacheFirst; **audio NetworkOnly (never cache previews, C9)** | §8.3 |
+
+### 5.4 Budgets (mathematically enforced; unit-tested)
+
+**Subrequests per request (cap 50, incl. KV/Cache calls):**
+
+| Route | Worst-case breakdown | Total |
+|---|---|---|
+| `/api/identify` | Turnstile 1 + KV 2 + AI 1 + MB 1 + Cache 2 | ≤7 |
+| `/api/search` | KV/Cache ≤5 + manifest 1 + shards ≤3 + MB ≤2 + CAA 1 + iTunes 1 + stores ≤30 + AI ≤2 + FX 0 (cached) | **≤45** |
+| `/api/scan/:id` | KV 1 + Cache 1 + raw 1 | ≤3 |
+| `/api/img` | Cache 1 + origin 1 | ≤2 |
+
+**Concurrency:** outbound pool = **6** (header-wait cap). **Fan-out cap = 30 stores**;
+beyond → deep scan. **CPU:** parse only compact normalized JSON (≤200 KB/response);
+no client-index building in Worker; stream SSE.
+
+**KV writes/day (cap 1,000):** FX ≤2 + manifest ≤2 + fingerprints ≤300 (governor) +
+jobs ≤200 + budget counters ≤100 (batched every 10) + optional push subs ≤100 → **≤704**.
+
+**Workers AI neurons/day (cap 10,000):** see §9.7. Default text model chosen so a typical
+day (≤300 searches, ≤40 photos, ≤60 NL parses) stays **<4,000 neurons**.
+
+---
+
+## 6. Repository Structure (create exactly)
+
+```
+vinylx-ai/
+├── AGENTS.md                  # this file (keep current)
+├── JOURNAL.md                 # append-only agent log (§0)
+├── README.md                  # human-facing; setup + scripts
+├── CHANGELOG.md
+├── wrangler.jsonc             # §8.2
+├── package.json               # §8.1 (exact pins)
+├── package-lock.json          # committed
+├── tsconfig.json              # §8.4
+├── vite.config.ts             # §8.3
+├── .nvmrc                     # "22"  (Node ≥22.12)
+├── .gitignore
+├── lighthouserc.json          # §15.5
+├── public/
+│   ├── _headers               # §8.5 (CSP)
+│   ├── _redirects             # /api/* passthrough guard only if needed; SPA handled by wrangler
+│   ├── manifest.webmanifest   # §8.6
+│   ├── icons/                 # generated by @vite-pwa/assets-generator (pwa-64/192/512, maskable, apple-touch-180, favicon)
+│   └── offline.html           # minimal offline fallback (shell also precached)
+├── src/
+│   ├── main.tsx  App.tsx  router.tsx  config.ts
+│   ├── copy.ts                # ALL user-visible strings (C6 enforcement point)
+│   ├── styles/tokens.css      # §11.1 exact legacy tokens
+│   ├── lib/
+│   │   ├── barcode.ts  ocr.ts  image-resize.ts
+│   │   ├── search-worker.ts  search-client.ts   # MiniSearch in Web Worker
+│   │   ├── db.ts (Dexie)  alerts.ts  prefs.ts
+│   │   ├── landed-cost.ts     # shared pure module (same file imported by worker via ../shared)
+│   │   ├── grades.ts  matching.ts  fx-display.ts
+│   │   └── turnstile.ts  api.ts (fetch+SSE client)
+│   ├── components/            # SearchBar, ListingCard, ReceiptSheet, ScannerOverlay,
+│   │                          # ForwarderModal, PreviewPlayer (iTunes badge), GradeGuide,
+│   │                          # FilterBar, BottomNav, Header, MenuDrawer, AlertModal,
+│   │                          # Skeletons, EmptyState, OfflineBanner, DeliveryPill, Toast
+│   └── pages/                 # Home, Results, Record, Saved, Settings
+├── shared/
+│   ├── landed-cost.ts         # THE pure money module (§13.1) — imported by src + worker
+│   ├── schemas.ts             # Zod schemas (§9.2) shared both sides
+│   ├── grades.ts  matching.ts # pure, shared
+│   └── types.ts
+├── worker/
+│   ├── index.ts               # Hono app (§9.1)
+│   ├── routes/                # identify.ts search.ts scan.ts fx.ts img.ts health.ts dispatch.ts
+│   ├── lib/                   # cache.ts quota.ts ai.ts turnstile.ts pool.ts sse.ts manifest.ts
+│   └── connectors/            # musicbrainz.ts coverart.ts itunes.ts discogs.ts shopify.ts woo.ts fx.ts
+├── scripts/                   # Actions entrypoints (Node 22, TS via tsx or plain .mjs)
+│   ├── fx-daily.mjs  stores-sync.mjs  discogs-dumps.mjs  deep-scan.mjs
+│   ├── detect-platform.mjs  normalize.mjs  shard.mjs  publish.mjs
+│   └── copy-audit.mjs  secret-scan.mjs  config-audit.mjs
+├── config/
+│   ├── stores.yaml            # store registry + shipping policy matrix (§9.8)
+│   ├── forwarders.yaml        # §13.4 editable rates (verify-at-build flags)
+│   └── tax.yaml               # VAT 0.15, uplift 0.10, duty vinyl 0.0, buffer 0.05, clearance 150, deMinimis 500/0.20
+├── data/                      # build-time generated, committed to gh-data ONLY (not main)
+├── tests/
+│   ├── landed-cost.golden.test.ts  ean.test.ts  grades.test.ts  matching.test.ts
+│   ├── quota.budget.test.ts  connectors.policy.test.ts  workbox.config.test.ts
+│   └── e2e/  scan.spec.ts  search.spec.ts  receipt.spec.ts  offline.spec.ts
+│             preview.spec.ts  fixture.spec.ts  responsive.spec.ts  a11y.spec.ts
+└── .github/workflows/         # ci.yml fx-daily.yml stores-sync.yml discogs-dumps-monthly.yml deep-scan.yml (§10)
+```
+
+---
+
+## 7. Sequential Build Phases (execute in order; gates are binary)
+
+> At each phase start: restate binding C-rules in JOURNAL. At each gate: run commands,
+> paste outputs into JOURNAL. Never start phase N+1 with phase N red.
+
+### P0 — Repo & guardrails (Day 1)
+Create public GitHub repo `vinylx-ai`; commit this AGENTS.md, JOURNAL.md skeleton,
+`.gitignore`, `.nvmrc` (22), LICENSE (MIT for code; data shards carry their own licenses:
+Discogs-derived = CC0 attribution note, MusicBrainz = CC0/CC-BY-SA per entity — record in
+docs/DATA-SOURCES.md). Add `scripts/config-audit.mjs`, `copy-audit.mjs`, `secret-scan.mjs`
+stubs that FAIL until implemented (test-first).
+**Gate G0:** `node scripts/config-audit.mjs` runs (expected fail on missing wrangler —
+documented); repo public; JOURNAL entry #1.
+
+### P1 — Foundation shell + single-Worker deploy (Days 1–2)
+Scaffold per §8.1–§8.6: Vite 8 + React 19 + TS strict + Tailwind 4 (`@tailwindcss/vite`) +
+React Router 8 (`createBrowserRouter` from `react-router` — ⟳ verify export names against
+installed v8 docs; v7+ merged dom package into `react-router`). Implement `worker/index.ts`
+with `/api/health` returning `{ok:true,version,ts}`. `tokens.css` exactly §11.1. Header +
+BottomNav + Home hero + copy.ts skeleton. Connect Dashboard Git integration (§16) and
+deploy.
+**Gate G1:** `npm run build` clean; `npm run typecheck` clean; deployed URL serves SPA;
+`curl https://<app>.workers.dev/api/health` → 200 JSON; deep link `/saved` returns
+index.html (SPA fallback); `_headers` CSP present; Lighthouse mobile perf ≥0.90 on shell.
+
+### P2 — Client inputs + money engine + FX (Days 3–5)
+`barcode.ts` (C7: `@zxing/browser` primary via `barcode-detector` polyfill; native
+fast-path only when `BarcodeDetector` exists AND platform is Android), `ocr.ts`
+(tesseract.js 7, lazy-loaded), `image-resize.ts` (≤2 MP, ≤1.5 MB, canvas). Implement
+`shared/landed-cost.ts` (§13.1) + golden tests V1–V5 **before** any UI wiring (test-first).
+`shared/grades.ts` mapping table (§11.5) + tests. `ean.ts` checksum + property tests.
+Worker connectors: musicbrainz (1 req/s global throttle via KV timestamp + backoff on 503),
+coverart, itunes (cache 24 h; ≤20/min self-throttle), fx (Frankfurter→er-api→currency-api
+chain, KV `fx:latest`, cron wired). `/api/fx` route. ReceiptSheet + PreviewPlayer (badge +
+attribution, NetworkOnly) + GradeGuide.
+**Gate G2:** `npx vitest run` → golden V1–V5 exact (§13.3), EAN tests, grades tests green;
+`/api/fx` returns `{base:"ZAR",date,rates,source}`; fixture EAN path renders no-match state
+(C16); preview e2e asserts badge text + no SW cache entry for audio.
+
+### P3 — AI identify layer (Days 6–7)
+Turnstile widget (invisible/managed) on search submit + photo identify; server siteverify
+(§9.4). AI Gateway created (§16); `env.AI.run(model, params, {gateway:{id:env.AI_GATEWAY_ID}})`
+(⟳ verify binding gateway option in current docs; fallback: REST
+`https://gateway.ai.cloudflare.com/v1/{account}/{gateway}/workers-ai/<model>` with API token
+secret). Implement §9.6 chain + §12 prompts + Zod schemas + one repair-retry. Quota governor
+(§9.5) + neuron budget guard (§9.7). `/api/identify` SSE-free JSON.
+**Gate G3:** e2e: NL query "West London broken beat 2xLP on Z Records" → schema-valid
+fingerprint JSON (mock AI in CI; live smoke in JOURNAL with real neuron counts); photo of a
+label → vision path; Turnstile failure → 403 friendly copy; governor unit tests prove
+≤1,000 KV writes/day and ≤10,000 neurons/day caps; `quota.budget.test.ts` green.
+
+### P4 — Data plane: Actions + shards + live listings (Days 8–11)
+Implement §10 workflows + scripts. `stores.yaml` seed = **candidates only** (Turntable Lab,
+Rough Trade, Norman Records, HHV, Afrosynth, Mr Vinyl, …) with `status:unknown`; run
+`detect-platform.mjs` (probe `/products.json?limit=1` → 200 JSON ⇒ shopify;
+`/wp-json/wc/store/v1/products?per_page=1` ⇒ woo; else robots.txt check ⇒ custom-or-linkout;
+403/429/404 ⇒ `blocked`, skip, never hammer — C19). Normalize → match-score (§9.9) →
+landed-cost → shards ≤20 MB → publish: tagged release `data-YYYY.MM.DD-N` (jsDelivr) +
+`gh-data/latest.json` manifest `{tag,generated_at,shards:[…],popular:"popular.json"}`.
+Discogs monthly CC0 pipeline (§10.4). Deep-scan dispatch + deterministic-path polling
+(§5.2). `/api/search` fan-out + SSE. Client: results feed, filters, MiniSearch worker,
+Dexie saves/alerts, popular-index offline browse.
+**Gate G4:** Actions runs green on public repo (JOURNAL links); manifest reachable via
+jsDelivr exact tag; `/api/search` SSE emits ≥1 verified listing with correct receipt math
+(golden-consistent); subrequest budget test green; deep-scan e2e (mock dispatch) resolves;
+offline: saved crates + popular index searchable with network disabled; store `blocked`
+path tested with mocked 403/429.
+
+### P5 — PWA polish, responsive, a11y, performance (Days 12–14)
+vite-plugin-pwa 2.0.0 (⟳ peer check; **fallback decision:** if incompatible with Vite 8 →
+`workbox-build.generateSW` in `postbuild` script, same runtime rules; record choice).
+Icons via assets-generator. Install prompt UX. Offline banner. Skeletons exact-dim (CLS 0).
+Full responsive matrix 320/375/768/1024/1440/1920. axe-core zero serious/critical. Copy
+audit: every string from copy.ts; forbidden-terms grep green. Fonts: `@fontsource/inter`
+(400/500/600/700) + `@fontsource/playfair-display` (600/700) ⟳ pin-at-install; imported in
+main.tsx → bundled woff2 → precached; `font-display: swap`; preload primary display face.
+**Gate G5:** Lighthouse mobile ≥0.95 perf / ≥0.95 a11y / PWA installable; LCP ≤2.5 s,
+CLS ≤0.1, TBT ≤200 ms on mid-tier mobile profile (lighthouserc §15.5); axe 0 serious;
+`copy-audit` green; offline e2e green; 320 px no horizontal overflow.
+
+### P6 — Hardening, compliance, docs, monitoring (Day 15)
+CSP final (§8.5); secret-scan green; connectors.policy tests (C8) green; tax.yaml +
+forwarders.yaml review flags; SARS disclaimer in receipt + footer (C14); docs deliverables
+(§19); monitoring runbook (§17); risk register reviewed (§18); Browser Run spot-refresh
+(optional, default OFF behind env flag).
+**Gate G6:** full CI green incl. all policy tests; docs complete; JOURNAL final entry;
+§20 checklist fully checked; production deploy verified via §16.4 smoke suite.
+
+### P7 — Post-launch verification window (Days 16–22, lightweight)
+Daily: check quota dashboards (§17.1), Actions scheduled runs, FX freshness, store blocked
+ratio. Fix-forward only; no scope creep. Record 7-day evidence in JOURNAL.
+**Gate G7:** 7 consecutive days: no quota exhaustion, no Error 1102/1027 spikes, scheduled
+workflows ran, ≤5% store fetch failures unhandled.
+
+---
+
+## 8. Configuration Files (verbatim unless marked)
+
+### 8.1 package.json (scripts + exact deps; ⟳ items pinned at install)
+
+```json
+{
+  "name": "vinylx-ai",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "audit:copy": "node scripts/copy-audit.mjs",
+    "audit:secrets": "node scripts/secret-scan.mjs",
+    "audit:config": "node scripts/config-audit.mjs",
+    "lhci": "lhci autorun",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "react": "19.3.1", "react-dom": "19.3.1", "react-router": "8.5.5",
+    "hono": "5.0.3", "zod": "4.6.7",
+    "@zxing/browser": "0.2.1", "@zxing/library": "0.23.0", "barcode-detector": "3.2.6",
+    "tesseract.js": "7.0.0", "dexie": "4.4.7", "idb-keyval": "6.3.0",
+    "zustand": "5.1.0", "@tanstack/react-query": "5.108.8",
+    "minisearch": "7.2.0", "fuse.js": "7.5.0"
+  },
+  "devDependencies": {
+    "vite": "8.4.4", "tailwindcss": "4.3.5", "@tailwindcss/vite": "4.3.5",
+    "vite-plugin-pwa": "2.0.0", "@vite-pwa/assets-generator": "2.0.0",
+    "wrangler": "4.175.0", "vitest": "5.1.2",
+    "playwright": "1.66.0", "@playwright/test": "1.66.0",
+    "saxes": "6.0.0"
+  }
+}
+```
+Add ⟳ pin-at-install: `@fontsource/inter`, `@fontsource/playfair-display`,
+`@axe-core/playwright`, `@lhci/cli`, `typescript`, `@types/react`, `@types/react-dom`,
+`eslint`, `prettier`, `tsx` (Actions scripts), `yaml` (config parsing). Record exact
+versions in JOURNAL. **Commit package-lock.json.**
+
+### 8.2 wrangler.jsonc (C1/C2 — config-audit asserts this shape)
+
+```jsonc
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "vinylx-ai",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-18",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "ai": { "binding": "AI" },
+  "kv_namespaces": [
+    { "binding": "VINYLX_CACHE", "id": "<CREATE_VIA_DASHBOARD_RUNBOOK_STEP_3>" }
+  ],
+  "triggers": { "crons": ["10 6 * * *", "20 6 * * *"] },
+  "observability": { "enabled": true },
+  "vars": {
+    "AI_GATEWAY_ID": "vinylx",
+    "GH_OWNER": "<github-owner>",
+    "GH_REPO": "vinylx-ai",
+    "DISPLAY_CURRENCY_DEFAULT": "ZAR"
+  }
+}
+```
+**Forbidden keys (config-audit rejects):** `r2_buckets`, `d1_databases`, `vectorize`,
+`queues`, `workflows`, `durable_objects`, `containers`, `services` (multi-worker),
+`placement`. KV id placeholder must be replaced via Runbook step 3 — **never invent an id**.
+Secrets (dashboard, never in repo): `DISCOGS_TOKEN`, `GH_DISPATCH_TOKEN`,
+`TURNSTILE_SECRET_KEY`, optional `GROQ_API_KEY`, `GEMINI_API_KEY`. Build-time public env:
+`VITE_TURNSTILE_SITE_KEY` (Workers Builds environment variable).
+
+### 8.3 vite.config.ts
+
+```ts
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react'; // ⟳ pin-at-install; verify Vite 8 peer
+import tailwindcss from '@tailwindcss/vite';
+import { VitePWA } from 'vite-plugin-pwa';
+
+export default defineConfig({
+  plugins: [
+    react(),
+    tailwindcss(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['icons/favicon.svg'],
+      manifest: false, // we ship public/manifest.webmanifest (§8.6)
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,woff2,svg,png,webmanifest}'],
+        navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//],
+        runtimeCaching: [
+          { urlPattern: ({ url }) => url.pathname.startsWith('/api/img'),
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'img', expiration: { maxEntries: 300, maxAgeSeconds: 604800 } } },
+          { urlPattern: ({ url }) => url.pathname.startsWith('/api/shard'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'shards', expiration: { maxEntries: 64, maxAgeSeconds: 86400 } } },
+          { urlPattern: ({ url }) => /apple\.com|mzstatic\.com/.test(url.host),
+            handler: 'NetworkOnly' } // C9: previews NEVER cached
+        ]
+      }
+    })
+  ],
+  build: { target: 'es2022', sourcemap: true }
+});
+```
+⟳ If `vite-plugin-pwa` peers conflict with Vite 8: remove plugin, add
+`scripts/sw-build.mjs` using `workbox-build.generateSW` with identical rules, wire as
+`postbuild`. Record decision. `workbox.config.test.ts` asserts the three runtime rules
+either way (C9/C12).
+
+### 8.4 tsconfig.json (strict)
+
+```json
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "WebWorker"],
+    "jsx": "react-jsx", "strict": true, "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true, "exactOptionalPropertyTypes": true,
+    "verbatimModuleSyntax": true, "skipLibCheck": true, "noEmit": true,
+    "types": ["vite/client"]
+  },
+  "include": ["src", "shared", "worker", "tests", "scripts"]
+}
+```
+
+### 8.5 public/_headers (CSP — Turnstile-aware; ≤100 rules)
+
+```
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com; img-src 'self' data: blob:; media-src 'self' blob: https://*.apple.com https://*.mzstatic.com https://*.itunes.apple.com; style-src 'self' 'unsafe-inline'; font-src 'self'; worker-src 'self' blob:; manifest-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'; upgrade-insecure-requests
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(self), microphone=(self), geolocation=()
+  Cross-Origin-Opener-Policy: same-origin
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+```
+All third-party data calls are **proxied by the Worker** (`connect-src 'self'`); only
+Turnstile (script/frame/connect) and Apple preview audio (media) are direct. Images go
+through `/api/img` allowlist proxy (§9.8) → `img-src 'self'`.
+
+### 8.6 public/manifest.webmanifest
+
+```json
+{
+  "name": "VinylX-AI — Find Any Vinyl",
+  "short_name": "VinylX-AI",
+  "description": "Compare verified vinyl listings worldwide with total landed cost to your door.",
+  "id": "/", "start_url": "/", "scope": "/", "display": "standalone",
+  "background_color": "#1A1A1A", "theme_color": "#1A1A1A",
+  "orientation": "any",
+  "icons": [
+    { "src": "/icons/pwa-64x64.png", "sizes": "64x64", "type": "image/png" },
+    { "src": "/icons/pwa-192x192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/pwa-512x512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
+```
+Also: `<link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">`,
+`<meta name="theme-color" content="#1A1A1A">`, viewport-fit=cover.
+
+---
+
+## 9. Worker Contracts
+
+### 9.1 Router (worker/index.ts skeleton)
+
+```ts
+import { Hono } from 'hono';
+import type { Env } from './env';
+import { health } from './routes/health';
+import { identify } from './routes/identify';
+import { search } from './routes/search';
+import { scan } from './routes/scan';
+import { fx } from './routes/fx';
+import { img } from './routes/img';
+import { quotaGuard } from './lib/quota';
+import { refreshFx, warmManifest } from './lib/cron';
+
+const app = new Hono<{ Bindings: Env }>();
+app.use('/api/*', quotaGuard);
+app.get('/api/health', health);
+app.post('/api/identify', identify);   // Turnstile verified inside
+app.get('/api/search', search);        // SSE
+app.get('/api/scan/:id', scan);
+app.get('/api/fx', fx);
+app.get('/api/img', img);              // ?u=<allowlisted https URL>
+app.notFound((c) => c.env.ASSETS.fetch(c.req.raw)); // SPA fallback safety net
+
+export default {
+  fetch: app.fetch,
+  async scheduled(ev: ScheduledEvent, env: Env, ctx: ExecutionContext) {
+    if (ev.cron === '10 6 * * *') ctx.waitUntil(refreshFx(env));
+    if (ev.cron === '20 6 * * *') ctx.waitUntil(warmManifest(env));
+  }
+};
+```
+SSE: use a manual `ReadableStream` writing `data: ${JSON.stringify(evt)}\n\n` (no helper
+import risk); events: `{type:'fingerprint'|'listing'|'progress'|'done'|'error', …}`.
+Send a `progress` heartbeat every 5 s; close on `done`. Client `EventSource`-style parser
+in `api.ts` (fetch + reader, works with POST-then-GET flow).
+
+### 9.2 Shared Zod schemas (shared/schemas.ts — exact shapes)
+
+```ts
+import { z } from 'zod';
+export const Fingerprint = z.object({
+  artist: z.string().min(1), title: z.string().min(1),
+  format: z.literal('Vinyl'),
+  press_year: z.number().int().min(1900).max(2100).nullable(),
+  label: z.string().nullable(), catalog_no: z.string().nullable(),
+  barcode_ean: z.string().regex(/^\d{8}$|^\d{12,14}$/).nullable(),
+  discogs_release_id: z.number().int().positive().nullable(),
+  confidence: z.number().min(0).max(1)
+});
+export const Listing = z.object({
+  store: z.string(), store_country: z.string().length(2),
+  url: z.string().url(), title: z.string(),
+  format: z.string(), condition_raw: z.string().nullable(),
+  condition_goldmine: z.enum(['M','NM','VG+','VG','G+','G','F','P']).nullable(),
+  grade_flags: z.array(z.string()).default([]),
+  price: z.number().positive(), currency: z.string().length(3),
+  price_zar: z.number().positive(),
+  in_stock: z.boolean(),
+  ships_to: z.enum(['direct','forwarder','local','unknown','blocked']),
+  shipping_zar: z.number().min(0).nullable(),
+  image: z.string().url().nullable(),
+  match_score: z.number().min(0).max(100),
+  landed: z.object({ customs: z.number(), duty: z.number(), atv: z.number().nullable(),
+    import_vat: z.number(), clearance: z.number(), total: z.number(),
+    regime: z.enum(['standard','de_minimis','local']) }),
+  fetched_at: z.string().datetime()
+});
+export const IdentifyRequest = z.object({
+  kind: z.enum(['text','barcode','photo','voice']),
+  text: z.string().max(500).optional(),
+  barcode: z.string().regex(/^\d{8}$|^\d{12,14}$/).optional(),
+  image_b64: z.string().max(2_000_000).optional(),
+  turnstile_token: z.string().min(1)
+});
+```
+Every route validates input AND outbound AI JSON with these; on parse failure → one
+repair-retry (append "Return ONLY valid JSON matching the schema. No prose.") → still
+failing → friendly error copy, never raw provider text.
+
+### 9.3 Cache helpers (lib/cache.ts)
+`cacheGet(key)/cachePut(key,res,ttl)` wrap `caches.default` with synthetic Request
+`https://cache.vinylx.internal/<key>`; honor §5.3 TTLs; **count every call against the
+50-call budget** (quota.ts tracks per-request counter; at 45 → stop optional fetches,
+emit `progress:{degraded:true}`). KV reads min `cacheTtl:30`.
+
+### 9.4 Turnstile (lib/turnstile.ts)
+POST `https://challenges.cloudflare.com/turnstile/v0/siteverify` with
+`secret=env.TURNSTILE_SECRET_KEY`, `response=token`, `remoteip=CF-Connecting-IP`.
+Require `success===true`; on failure 403 `{error:"busy"}` → UI copy "Busy right now — try
+again in a few seconds." Widget: explicit render, `appearance:'interaction-only'`,
+action `identify`/`search`; reset after each submit.
+
+### 9.5 Quota governor (lib/quota.ts — C4/C13, unit-tested)
+- Per-request: subrequest counter (fetch/KV/Cache wrappers increment); hard stop optional
+  work at 45; never exceed 50.
+- Outbound pool: semaphore 6.
+- KV write governor: in-isolate counter + KV `budget:{YYYY-MM-DD}` incremented **every 10
+  writes** (≤100 counter writes/day); before any optional KV write, if projected day total
+  ≥950 → skip write (cache-only mode). Mandatory writes (FX, jobs) reserved ≤250.
+- AI neuron guard: KV `budget:{date}:neurons` updated every 10 calls with model-estimated
+  neurons (§9.7 table); at ≥9,500 → refuse new AI calls with friendly busy copy; cached
+  fingerprints still served.
+- Deep-scan dispatch: global ≤50/day (KV), per-IP ≤3/day (KV coarse key hash).
+- All counters reset keys by UTC date; tests simulate exhaustion paths.
+
+### 9.6 AI chain (lib/ai.ts)
+Order (zero-card core): **KV fingerprint cache → Workers AI text
+`@cf/qwen/qwen3-30b-a3b-fp8` (guided_json where supported; else prompt-enforced JSON +
+Zod) → vision `@cf/meta/llama-4-scout-17b-16e-instruct` (guided_json verified) →
+optional Groq (if `GROQ_API_KEY`) → optional Gemini (if `GEMINI_API_KEY`)**. All via AI
+Gateway (`env.AI.run(model, params, {gateway:{id:env.AI_GATEWAY_ID}})` ⟳ verify; fallback
+REST gateway URL with token). Gateway config: caching ON (TTL 24 h), rate limit 60 req/min
+per IP, fallbacks configured. Client-side barcode/OCR runs FIRST so most scans cost 0
+neurons. Voice (optional, default OFF): `whisper-large-v3-turbo`, ≤30 s clips.
+
+### 9.7 Neuron budget table (official per-M-token rates; computed)
+
+| Model | Rates (in/out per M) | Typical call | Neurons | Free calls/day |
+|---|---|---|---|---|
+| qwen3-30b-a3b-fp8 | 4,625 / 30,475 | 800 in/150 out | **8.27** | ~1,209 |
+| llama-3.2-3b-instruct | 4,625 / 30,475 | 800/150 | 8.27 | ~1,209 |
+| gpt-oss-20b (hard cases) | 18,182 / 27,273 | 800/150 | 18.64 | ~536 |
+| llama-4-scout (vision) | 24,545 / 77,273 | 1500/200 | **52.27** | ~191 |
+| gemma-3-12b-it (vision alt) | 31,371 / 50,560 | 1500/200 | 57.17 | ~174 |
+| bge-m3 (embeddings) | 1,075 / — | 100 in | 0.11 | ~93,023 |
+| whisper-large-v3-turbo | 46.63/audio-min | 1 min | 46.63 | ~214 min |
+
+Governor uses these estimates; actual usage logged from `usage` in AI responses.
+
+### 9.8 Connectors (worker/connectors/* — exact endpoints & rules)
+
+| Connector | Endpoint | Auth | Rules |
+|---|---|---|---|
+| MusicBrainz | `https://musicbrainz.org/ws/2/release/?query=barcode:{ean}&fmt=json` (also `release:"{t}" AND artist:"{a}"`, `catno:`) | none; **UA `VinylX-AI/1.0 (+repo; contact)`** | **global 1 req/s** (KV last-call ts), 503→exp backoff (1s,2s,4s max 3), cache 24 h; fallback Discogs search |
+| Cover Art Archive | `https://coverartarchive.org/release/{mbid}/front-500` | none | 404→placeholder art; cache 7 d via /api/img |
+| iTunes | `https://itunes.apple.com/search?term=…&entity=album&country=ZA&limit=5`; `lookup?upc=…` | none | **≤20/min self-throttle**, cache 24 h; previews stream-only + badge + attribution (C9); artwork only in iTunes-promo context |
+| Discogs | `GET /releases/{id}?curr_abbr=ZAR`, `/database/search?q=&type=release&format=Vinyl`, `/users/{u}/inventory?per_page=100` | **token mandatory** (`Authorization: Discogs token=…`) + unique UA | 60/min moving window (honor X-Discogs-Ratelimit-* headers); images via signed URLs only; **no marketplace scraping (C8)** |
+| Shopify stores | `https://{store}/products.json?limit=250&page=N` | none (public storefront) | capability-detect first; 403/429/404 → `blocked`, skip (C19); ≤1 req/2 s per store; normalize variants/tags→format/condition |
+| Woo stores | `https://{store}/wp-json/wc/store/v1/products?per_page=100&page=N` | none (public Store API) | same politeness rules |
+| FX | Frankfurter `api.frankfurter.dev/v1/latest?base=ZAR&symbols=USD,EUR,GBP,AUD,JPY` → er-api `open.er-api.com/v6/latest/ZAR` → currency-api jsDelivr | none | cron daily + on-miss; KV `fx:latest` {date,rates,source}; stale-while-revalidate 48 h |
+| eBay (optional) | Buy Browse `api.ebay.com/buy/browse/v1/item_summary/search?q=…` | OAuth client-credentials (free app) | token cached ~2 h; daily quota per portal; ship-to-ZA often absent → ships_to:'unknown' + forwarder estimate |
+| Image proxy | `/api/img?u=` allowlist: `coverartarchive.org`, `*.archive.org`, `i.discogs.com`, `*.mzstatic.com` | — | SSRF guard: https only, exact host allowlist, no redirects off-list, ≤2 MB, content-type image/* |
+| Data shards | jsDelivr `cdn.jsdelivr.net/gh/{owner}/{repo}@{tag}/{shard}`; raw `raw.githubusercontent.com/{owner}/{repo}/gh-data/{path}` | none | tag from manifest (Cache 15 min); jsDelivr ≤20 MB/file; raw re-cached (origin 5 min) |
+
+**stores.yaml schema:** `{id,name,base_url,country,platform:shopify|woo|custom|linkout,
+status:unknown|ok|blocked,ships_to_za:yes|no|unknown,shipping_flat_zar:number|null,
+rate_limit_rps,robots_checked_at,notes}`. Seed candidates are **unverified** — detection
+decides; never assert a store's platform in code.
+
+### 9.9 Matching & format guard (shared/matching.ts — deterministic, tested)
+Score: barcode exact **100**; catalog_no exact **80** (+20 if artist/title fuzzy ≥0.8);
+else artist+title fuzzy (Fuse.js threshold 0.15) ≥0.85 → **60** + format-vinyl confirmed
+**+10** + year within ±1 **+5** + label match **+5**. **Display threshold ≥70.**
+Hard exclusions (always, unless user explicitly opts in): format contains CD/CDr/digital/
+file/MC/cassette/DVD; title matches known digital-delivery patterns. Excluded items go to
+the collapsed "Hidden CD / non-vinyl & sold-out listings" accordion with plain-English
+reason ("Hidden CD listing (you searched for Vinyl)"). Grade flags: opened+played claimed
+"Mint" → flag + downgrade display to NM with note.
+
+---
+
+## 10. GitHub Actions (public repo; complete YAML)
+
+> All workflows: `permissions: contents: write` only where needed; concurrency groups;
+> Node 22 via `actions/setup-node@v4`; cache npm + Playwright. Data commits to `gh-data`
+> (orphan, force-pushed single commit to prune history) keep scheduled workflows alive
+> (C18). Releases tagged `data-YYYY.MM.DD-N` → jsDelivr permanent cache.
+
+### 10.1 .github/workflows/fx-daily.yml
+```yaml
+name: fx-daily
+on:
+  schedule: [{ cron: "5 6 * * *" }]
+  workflow_dispatch: {}
+permissions: { contents: write }
+concurrency: { group: fx-daily, cancel-in-progress: false }
+jobs:
+  fx:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node scripts/fx-daily.mjs   # Frankfurter→er-api→currency-api; writes data/fx.json
+      - run: node scripts/publish.mjs --lane=gh-data --paths=data/fx.json
+```
+
+### 10.2 .github/workflows/stores-sync.yml
+```yaml
+name: stores-sync
+on:
+  schedule: [{ cron: "0 */6 * * *" }]
+  workflow_dispatch: {}
+permissions: { contents: write }
+concurrency: { group: stores-sync, cancel-in-progress: false }
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    strategy:
+      max-parallel: 10
+      matrix: { chunk: [0,1,2,3,4,5,6,7,8,9] }   # shard stores.yaml into ≤20 jobs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-1.66.0
+      - run: npx playwright install --with-deps chromium
+        if: ${{ hashFiles('config/stores.yaml') != '' }}
+      - run: node scripts/stores-sync.mjs --chunk=${{ matrix.chunk }}
+        env:
+          DISCOGS_TOKEN: ${{ secrets.DISCOGS_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with: { name: shard-${{ matrix.chunk }}, path: out/shards/*.json, retention-days: 3 }
+  publish:
+    needs: sync
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with: { path: out/shards, merge-multiple: true }
+      - run: node scripts/publish.mjs --lane=release --paths=out/shards/*.json
+        env: { GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} }
+```
+
+### 10.3 .github/workflows/deep-scan.yml
+```yaml
+name: deep-scan
+on:
+  repository_dispatch: { types: [deep-scan] }
+permissions: { contents: write }
+concurrency: { group: deep-scan-${{ github.event.client_payload.jobId }}, cancel-in-progress: false }
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ms-playwright, key: pw-${{ runner.os }}-1.66.0 }
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/deep-scan.mjs
+        env:
+          JOB_ID: ${{ github.event.client_payload.jobId }}
+          QUERY: ${{ github.event.client_payload.query }}
+          FINGERPRINT: ${{ toJSON(github.event.client_payload.fingerprint) }}
+          DISCOGS_TOKEN: ${{ secrets.DISCOGS_TOKEN }}
+      - run: node scripts/publish.mjs --lane=gh-data --paths=out/scans/${{ github.event.client_payload.jobId }}.json
+```
+Worker dispatch: `POST https://api.github.com/repos/{owner}/{repo}/dispatches` with
+fine-grained PAT (**Contents: read & write** on this repo ⟳ verify permission name in
+GitHub docs at setup), headers `Authorization: Bearer …`, `Accept: application/vnd.github+json`,
+`User-Agent: VinylX-AI`, body `{event_type:"deep-scan",client_payload:{jobId,query,fingerprint}}`.
+
+### 10.4 .github/workflows/discogs-dumps-monthly.yml
+```yaml
+name: discogs-dumps-monthly
+on:
+  schedule: [{ cron: "0 2 1 * *" }]
+  workflow_dispatch: {}
+permissions: { contents: write }
+concurrency: { group: discogs-dumps, cancel-in-progress: false }
+jobs:
+  build-index:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350   # < 6 h job cap
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node scripts/discogs-dumps.mjs
+        # 1) discover current month file at https://data.discogs.com/ (CC0)
+        # 2) stream-download releases.xml.gz; SAX parse with saxes (constant memory)
+        # 3) filter vinyl-only formats (LP/12"/7"/Vinyl; exclude CD/digital)
+        # 4) emit compact records {artist,title,year,country,label,catno,barcode,format,discogs_id}
+        # 5) shard: 256 buckets by sha1(normArtist+normTitle)[0:2]; split any shard >20 MB
+        # 6) build barcode-map + catno-map shards; build popular.json (≤5 MB) from store catalog
+      - run: node scripts/publish.mjs --lane=release --paths=out/index/*.json
+        env: { GH_TOKEN: ${{ secrets.GITHUB_TOKEN }} }
+```
+
+### 10.5 .github/workflows/ci.yml
+```yaml
+name: ci
+on: { push: { branches: [main] }, pull_request: {} }
+permissions: { contents: read }
+concurrency: { group: ci-${{ github.ref }}, cancel-in-progress: true }
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node scripts/config-audit.mjs
+      - run: node scripts/secret-scan.mjs
+      - run: node scripts/copy-audit.mjs
+      - run: npm run typecheck && npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run test:e2e
+      - run: npm run lhci
+```
+**publish.mjs contract:** `--lane=release` → create tag `data-YYYY.MM.DD-N` + release,
+upload assets (≤1,000, each <2 GiB), then update `gh-data/latest.json`
+`{tag,generated_at,shards,popular}`; `--lane=gh-data` → orphan-branch single-commit
+force-push of given paths. Never commit data to `main`.
+
+---
+
+## 11. Frontend Specification (exact; legacy design is the baseline)
+
+### 11.1 Design tokens — src/styles/tokens.css (verbatim values from legacy)
+
+```css
+@import "tailwindcss";
+@theme {
+  --color-background: oklch(21.8% 0 0);        /* #1A1A1A */
+  --color-card: oklch(26% .003 85);            /* #252422 */
+  --color-popover: oklch(26% .003 85);
+  --color-secondary: oklch(30% .004 85);       /* #2F2E2C */
+  --color-muted: oklch(29% .003 85);           /* #2C2B2A */
+  --color-primary: oklch(75% .12 85);          /* #D1A84B gold */
+  --color-primary-foreground: oklch(20% 0 0);  /* #161616 */
+  --color-accent: oklch(32% .03 85);           /* #3A3221 */
+  --color-accent-foreground: oklch(85% .1 85); /* #ECC980 */
+  --color-trust: oklch(64% .15 160);           /* #00A76C */
+  --color-trust-foreground: oklch(98% 0 0);    /* #F8F8F8 */
+  --color-destructive: oklch(62% .2 27);       /* #E6443D */
+  --color-foreground: oklch(95% .01 85);       /* #F1EEE7 */
+  --color-muted-foreground: oklch(70% .015 85);/* #A39E94 */
+  --color-border: oklch(100% 0 0 / .1);
+  --color-input: oklch(100% 0 0 / .14);
+  --color-ring: oklch(75% .12 85);
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --radius: 0.5rem; /* cards 8px, buttons 6px, badges 4px, disc/pills 9999px */
+}
+```
+**Logo (pure CSS, zero image deps):** `.record-disc` 20×20 circle; layered radial
+gradients: center label 0–17% `#CD9C1F`, ring 17.5–19% `#0B0B0B`, grooves
+`repeating-radial-gradient(#0D0D0D 0–2px, #1B1B1B 2–3px)`; shadow `0 10px 30px oklch(0 0 0 / .5)`;
+hover rotate 180° 500 ms ease-out; continuous 3 s linear spin while searching (disabled
+under `prefers-reduced-motion`). Wordmark: Playfair 700, "Vinyl" `#F1EEE7`, "X" `#D1A84B`,
+"AI" micro-tag (10 px, tracking-widest, border primary/30, bg primary/10). Header lockup
+`min-h-[44px]`, gap 8 px.
+
+### 11.2 Shell & navigation
+Sticky header 56–64 px `bg-background/95 backdrop-blur-md border-b border-border`: logo
+left; right = currency pill (ZAR▾: ZAR/USD/EUR/GBP/AUD) + Menu button (card/90, radius 8).
+Mobile (<768 px) fixed bottom nav `bg-card/95 backdrop-blur-md` +
+`pb-[env(safe-area-inset-bottom)]`, 5 tabs ≥44×44: **Search · Scan (raised gold circle) ·
+Saved · Alerts · Delivery**. Desktop ≥768 px: inline header links (Search, Scan, Saved,
+Delivery Settings); bottom bar hidden. Footer: transparent, 1 px top border, muted line:
+"Compare verified vinyl listings worldwide with total landed cost to your door." +
+estimates disclaimer (C14).
+
+### 11.3 Screens (routes via React Router 8)
+| Route | Contents |
+|---|---|
+| `/` Home | Playfair hero `clamp(2.25rem,6vw,4.5rem)`: "Find any vinyl. Know the real price to your door." Universal search bar (56 px, card bg, input border, radius 8) placeholder "Search album, artist, label, catalog #, or describe it…" + inline Camera + Upload icon buttons + gold Search CTA. Delivery pill "Delivering to: South Africa · Prices in ZAR ▾". Example chips ("West London broken beat 2xLP", "Scan a barcode", "Blue Note Japanese pressing"). "Recently Checked" snap-scroll row. "How Landed Pricing Works" 3-step strip (Exact Pressing Match / Direct vs Forwarder / Import VAT & Clearance) — plain English only. |
+| `/search` | Exact-Pressing header (art, Playfair title/artist, mono fingerprint chips `2xLP · ZEDDLP050 · 5060162575605`, Market Range Low/Median/High in ZAR when available). Sticky horizontal filter chips: **Vinyl Only locked ON**, Condition (Any/M/NM&up/VG+&up), Ships to My Country, In Stock Only, Grades guide, Sort (Lowest Total to Door default / Lowest Item / Best Condition / Direct SA First). Listing cards grid (1 col <640, 2 col 640–1023, 3 col ≥1024, max-w 1280 mx-auto): art + top-right mono condition badge (bg-black/60, 4 px radius) + peeking disc on hover (14 px slide, 300 ms cubic-bezier(.22,1,.36,1)); store + flag + rating; plain-English grade ("Like New — Played Once"); shipping pill (trust "Ships to South Africa" / accent "Via Forwarder" / destructive "Won't Ship Here"); **hero number "R1,653 est. to your door"** + muted subline (Item + Shipping + Est. Tax); buttons: gold "View Breakdown", outline "Go to Store ↗". Collapsed accordion: "Show N hidden CD / non-vinyl & sold-out listings". Empty state: groove illustration + "No vinyl copies found right now" + Clear Filters + Save Restock Alert. |
+| `/record/:id` | Desktop split: sticky left (art + 30 s preview player + tracklist) / right seller table; mobile stacked. Direct vs Forwarder vs Local comparison card. |
+| `/saved` | Crate cards (heart toggle, target-ZAR slider, availability pill trust "Available now" / muted "Watching for copies"); Active Alerts list; empty state "Your saved crate is empty…". |
+| `/settings` | Delivery destination (Pretoria/JHB, Cape Town, Durban), display currency, condition floor, **Include Estimated Import VAT (15%) toggle ON**, **Conservative Duty (5%) toggle OFF** (helper: "Off uses 0% duty estimate for vinyl; On adds a worst-case buffer"), Courier Clearance Fee buffer (default R150), forwarder estimates toggle, offline preview toggle. Privacy line: "Saved on this device — your watchlist, alerts, and delivery preferences are kept privately in your browser." |
+
+### 11.4 Overlays
+ScannerOverlay (full-screen bg/96, gold reticle + scanline pulse, Barcode/Cover toggle,
+torch, gallery fallback, **"Demo barcode" labeled fixture button**); PhotoCrop modal
+(square frame, hint "Make sure the sleeve title or label text is clear"); ReceiptSheet
+(bottom sheet mobile / right drawer desktop, 240 ms spring, swipe-dismiss; tabular-nums
+line items: Item, FX line (rate + date), Shipping, Est. Import VAT & Duty, Courier Fee,
+**Total to Your Door**; estimates disclaimer); ForwarderModal (hub selector US/UK/DE/IT/
+AU/JP, packed weight ~650–800 g double-LP, transit days, total ZAR, membership-fee note);
+PreviewPlayer dock (above bottom nav, card/95, gold border/30, play/pause + scrubber +
+close; **iTunes badge + "provided courtesy of iTunes"**); GradeGuide modal (§11.5);
+MenuDrawer (Search, Scan, Saved, Alerts, Delivery, Grade Guide, Install App);
+AlertModal (title, max-ZAR budget, local-notification preference, toast confirm).
+Toasts: bottom-right desktop / top-center mobile; trust accent for saved, gold for updates.
+
+### 11.5 Grade normalization (shared/grades.ts — tested)
+| Raw (case-insensitive) | Goldmine | Display | Flag |
+|---|---|---|---|
+| Sealed / Sigillato / New / Unplayed | M | "Mint (Sealed)" | — |
+| NM / M- / Near Mint / Like New / "played once" | NM | "Like New — Played Once" | opened+played claimed M → flag |
+| EX / EX+ / VG++ / Excellent | VG+ | "Excellent — light wear" | note: EX≈VG+ alignment |
+| VG+ / Very Good Plus | VG+ | "Very Good Plus" | — |
+| VG / Very Good | VG | "Very Good — light surface noise" | — |
+| G+ / G / F / P | map literally | plain-English per grade | warn below VG |
+Unknown → null + "Ask seller about condition" (never guess a grade).
+Guide copy (verbatim from legacy): M "Brand new and never played… opened and played even
+once → NM"; NM "Looks and plays like new…"; VG+ "Light signs of careful play…"; VG
+"Noticeable wear and light surface noise… still plays through without skipping."
+
+### 11.6 Copy hygiene (C6 — copy-audit greps src/copy.ts + JSX literals)
+**Forbidden terms (case-insensitive):** Cloudflare, Workers, GitHub, KV, AI Studio, Groq,
+OpenRouter, Crawl4AI, Playwright, API, scraping, prompt, LLM, JSON, rate limit, token,
+Discogs, MusicBrainz, jsDelivr, Actions, Worker, neuron. (Store names shown to users are
+fine; *technology* names are not.)
+| Technical reality | User-facing copy |
+|---|---|
+| provider rate limit / 429 | "Busy right now — try again in a few seconds." |
+| Actions deep scan running | "Checking live stores worldwide…" |
+| format mismatch CD vs LP | "Hidden CD listing (you searched for Vinyl)" |
+| AI low confidence | "Not sure this is the exact pressing — check the details" |
+| offline | "Offline preview — browsing saved crates. Reconnect to check live store prices." |
+| no results | "No vinyl copies found right now — check back or save a restock alert." |
+
+### 11.7 A11y / motion / performance
+WCAG 2.2 AA: contrast ≥4.5:1 body (tokens satisfy on #1A1A1A), focus-visible gold ring,
+all interactive ≥44 px, semantic landmarks, aria-labels from copy.ts, sheet focus trap +
+Esc + return-focus, scanner live-region announcements. `prefers-reduced-motion`: disable
+disc spin/scanline/springs. Skeletons exact card dims (CLS 0). Budgets: LCP ≤2.5 s,
+INP ≤200 ms (MiniSearch in Web Worker), CLS ≤0.1, initial JS ≤170 KB gz (route-split;
+tesseract/zxing lazy). Images lazy + srcset via /api/img. Fonts self-hosted woff2, swap,
+preload display face.
+
+---
+
+## 12. AI System Prompts (verbatim; store in worker/lib/prompts.ts)
+
+**P-RESOLVER (text/NL → fingerprint; model qwen3-30b; guided_json=Fingerprint):**
+```
+You are a vinyl-record pressing resolver. Input is a user query (any language) plus
+optional barcode/catalog hints. Output ONLY JSON matching the provided schema.
+Rules:
+1. format MUST be "Vinyl" unless the user explicitly asks for CD/digital; if the query
+   clearly names a CD/digital product, set confidence <= 0.3 and keep format "Vinyl"
+   with a null-heavy result rather than guessing.
+2. Extract artist, title, label, catalog_no, press_year, barcode_ean ONLY if present or
+   strongly implied; never invent catalog numbers, barcodes, or years. Unknown => null.
+3. Normalize artist aliases to the canonical credited name; keep title casing as printed.
+4. confidence: 1.0 = barcode-verified exact pressing; 0.8 = catalog-number match;
+   0.6 = artist+title+format certain but pressing ambiguous; <=0.4 = guesswork.
+5. No prose, no markdown, no explanations. JSON only.
+```
+**P-VISION (sleeve/label photo → fingerprint; model llama-4-scout; guided_json):**
+```
+You are a vinyl sleeve/label reader. From the image, transcribe ONLY what is visibly
+printed: artist, title, label name, catalog number, barcode digits, year if printed.
+Rules:
+1. Read the label text and spine/back-catalog text first; barcodes must be transcribed
+   digit-for-digit or set null. Never guess digits.
+2. If the image shows a CD jewel case, digital artwork, or a non-record product, set
+   confidence <= 0.3 and leave pressing fields null.
+3. Do not infer pressings from artwork style alone; catalog number + label are the
+   strongest signals.
+4. Output ONLY JSON matching the schema. No prose.
+```
+**P-AUDITOR (listing integrity; text model; strict JSON verdict):**
+```
+You audit marketplace listings against a canonical vinyl pressing fingerprint.
+Input: fingerprint JSON + listing {title, description, ean, mpn, format}.
+Output JSON: {"verdict":"accept"|"reject"|"flag","reason_code":"cd_mismatch"|
+"digital_download"|"barcode_mismatch"|"catno_mismatch"|"spam_domain"|"grade_conflict"|
+"ok","note":"<=120 chars plain English"}.
+Rules: reject CD/CDr/digital/file formats when fingerprint.format=="Vinyl"; reject
+barcode/catalog conflicts; flag opened+played items graded Mint; never rewrite prices
+or compute money; when uncertain use "flag" not "reject".
+```
+All prompts: temperature ≤0.2, max_tokens ≤400, one repair-retry on Zod failure (§9.2).
+**Grade normalization and money are NEVER delegated to these prompts** (C5).
+
+---
+
+## 13. Landed-Cost Engine (pure TS; the heart of the product)
+
+### 13.1 shared/landed-cost.ts (verbatim; golden-tested)
+
+```ts
+export interface LandedInput {
+  itemZar: number; shipZar: number;
+  dutyRate?: number;   // default 0 (vinyl HS 8523.80, SA duty-free)
+  uplift?: number;     // default 0.10 (outside SACU)
+  vat?: number;        // default 0.15
+  clearance?: number;  // default 150 (configurable estimate)
+  local?: boolean;     // SA domestic seller => no import regime
+}
+export interface LandedResult {
+  regime: 'local' | 'de_minimis' | 'standard';
+  customs: number; duty: number; atv: number | null;
+  importVat: number; clearance: number; total: number;
+}
+const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+export function landedCost(i: LandedInput): LandedResult {
+  const { itemZar, shipZar, dutyRate = 0, uplift = 0.10, vat = 0.15,
+          clearance = 150, local = false } = i;
+  if (local) {
+    const total = itemZar + shipZar;
+    return { regime: 'local', customs: r2(total), duty: 0, atv: null,
+             importVat: 0, clearance: 0, total: r2(total) };
+  }
+  const customs = itemZar + shipZar; // CIF-style: item + all transport to SA border
+  if (customs <= 500) {              // SARS de-minimis (since 1 Sep 2024; 2026 Act)
+    const duty = customs * 0.20;
+    const importVat = (customs + duty) * vat; // simplified base; labeled estimate
+    return { regime: 'de_minimis', customs: r2(customs), duty: r2(duty), atv: null,
+             importVat: r2(importVat), clearance: r2(clearance),
+             total: r2(customs + duty + importVat + clearance) };
+  }
+  const duty = customs * dutyRate;
+  const atv = customs * (1 + uplift) + duty;
+  const importVat = atv * vat;
+  return { regime: 'standard', customs: r2(customs), duty: r2(duty), atv: r2(atv),
+           importVat: r2(importVat), clearance: r2(clearance),
+           total: r2(customs + duty + importVat + clearance) };
+}
+```
+**Precision rule:** compute at full float64 precision; round **only** the returned fields
+(half-up via r2). Never round intermediates. Display uses `Intl.NumberFormat('en-ZA',
+{style:'currency',currency:'ZAR'})` with tabular-nums.
+
+### 13.2 Regimes & legal basis
+- **Local SA seller:** item + domestic courier only; R0 import tax (flag "Local").
+- **Standard (>R500 customs value):** duty (vinyl 0% default; optional 5% buffer toggle),
+  ATV = customs×1.10 + duty (10% uplift applies outside SACU), VAT 15% × ATV, + clearance.
+- **De-minimis (≤R500):** 20% flat duty + 15% VAT on (customs+duty) — simplified regime,
+  labeled estimate; confirm base with courier at purchase time.
+- All figures **estimates**; receipt + footer disclaimer: "All import tax and shipping
+  figures are estimates for comparison. Final duties and VAT are confirmed by customs
+  upon arrival in South Africa." (C14)
+
+### 13.3 Golden vectors (tests MUST match to the cent; FX 17.6791, 2026-12-17)
+
+| ID | Inputs | customs | duty | atv | VAT | clearance | **total** |
+|---|---|---|---|---|---|---|---|
+| V1 | $45 item + $28 ship, duty 0 | 1290.57 | 0.00 | 1419.63 | 212.94 | 150 | **1653.52** |
+| V2 | $45 + ($12 dom + $11 fwd 1 kg) | 1202.18 | 0.00 | 1322.40 | 198.36 | 150 | **1550.54** |
+| V3 | V1 with dutyRate 0.05 | 1290.57 | 64.53 | 1484.16 | 222.62 | 150 | **1727.73** |
+| V4 | local R850 + R60 | 910.00 | 0 | null | 0 | 0 | **910.00** |
+| V5 | R300 + R150 (≤500) | 450.00 | 90.00 | null | 81.00 | 150 | **771.00** |
+
+### 13.4 config/forwarders.yaml (editable; verify-at-build flags; never hardcode in logic)
+```yaml
+packed_weight_kg: { single_lp: 0.45, double_lp: 0.75 }
+hubs:
+  aramex_global_shopper:
+    countries: 26            # verified 2026 (Softonic/app listing)
+    membership_usd_per_year: 45   # VERIFY: secondary source; confirm on aramexglobalshopper.com
+    rate_usd_per_kg: { US: 9, UK: 11, DE: 12, IT: 12, AU: 14, JP: 13 }  # indicative; VERIFY
+    transit_days: { US: [7,14], UK: [5,10], DE: [6,12], AU: [10,18], JP: [8,16] }
+  myus: { membership: free_tier_exists, verify: true }
+  stackry: { membership: free_tier_exists, verify: true }
+  forward2me: { membership: pay_per_ship, verify: true }
+local_sa:
+  pudo: { locker_to_locker_from_zar: 60, size_L_zar: 109 }   # 2026 sources; verify
+  courier_guy: { economy_from_zar: 85 }
+clearance_fee_default_zar: 150   # estimate; DHL disbursement concept verified, SA amount configurable
+```
+Forwarder total = item(ZAR) + origin-domestic ship(ZAR) + ceil(weight×2)/2 kg × hub rate
+(ZAR) → landedCost() with that shipZar; membership fee shown as a **separate note**, never
+silently added per-item.
+
+### 13.5 FX display
+Landed cost computed in ZAR; display conversion uses KV `fx:latest` (date + source shown
+in receipt: "FX: 1 USD = R17.6791 · ECB · 2026-12-17"). Stale >48 h → banner "Rates may be
+out of date" + refresh attempt. Never let display currency change the math.
+
+---
+
+## 14. Security & Compliance
+
+- **Secrets:** Worker Secrets + Actions secrets only; `secret-scan.mjs` greps repo for
+  token patterns (Discogs 40-char, GitHub PAT prefixes, Groq `gsk_`, Google `AIza`,
+  Turnstile `0x…` secret shape) → CI fail on hit. Client bundle contains only site key.
+- **CSP:** §8.5; tested via e2e header assertions. **SSRF:** /api/img strict host
+  allowlist, https-only, no off-list redirects, size/type caps.
+- **Input:** Zod everywhere; body caps (identify ≤1.5 MB image b64); reject unknown fields.
+- **Abuse:** Turnstile on identify/search; AI Gateway rate limit; governor per-IP caps;
+  deep-scan ≤3/IP/day, ≤50 global/day.
+- **ToS (C8/C19):** Discogs API+dumps+link-out only; eBay Browse only; robots.txt checked
+  for custom stores; 403/429 → blocked; polite per-store rates; unique honest UA everywhere.
+- **Apple (C9):** stream-only previews, badge + attribution, no caching (NetworkOnly +
+  test), artwork only in promo context.
+- **Privacy (POPIA/GDPR):** no accounts, no PII collected; saves/alerts/prefs local-only
+  (Dexie); logs minimal (no query text tied to IPs beyond coarse rate keys); privacy line
+  in Settings; docs/COMPLIANCE.md records all of this.
+- **Data licensing:** Discogs-derived shards CC0 (attribution note in DATA-SOURCES.md);
+  MusicBrainz CC0/CC-BY-SA per entity; CAA images per-release licenses — link back to
+  source release pages; store data fetched from public storefront JSON with link-out.
+
+---
+
+## 15. Testing & QA Matrix
+
+### 15.1 Rule→check map (enforcement; all run in ci.yml)
+| Rules | Check |
+|---|---|
+| C1,C2,C3,C17 | `scripts/config-audit.mjs` (wrangler shape, forbidden bindings, single worker, repo public flag in README runbook) |
+| C4,C13 | `quota.budget.test.ts` (subrequest≤50, pool 6, KV≤1000/day, neurons≤10000/day simulations) |
+| C5,C20 | `landed-cost.golden.test.ts` V1–V5 exact; regime branch tests |
+| C6,C14 | `scripts/copy-audit.mjs` (forbidden terms; disclaimer presence; all strings from copy.ts) |
+| C7 | `scan.spec.ts` (Chromium+WebKit; polyfill path forced) |
+| C8,C19 | `connectors.policy.test.ts` (no discogs/eBay scrape hosts; 403/429→blocked) |
+| C9 | `workbox.config.test.ts` + `preview.spec.ts` (badge, attribution, NetworkOnly) |
+| C10 | `secret-scan.mjs` + CSP e2e |
+| C11 | `responsive.spec.ts` (320/375/768/1024/1440/1920, no overflow, 44 px targets) + `a11y.spec.ts` (axe 0 serious/critical) |
+| C12 | `offline.spec.ts` (shell, saved crates, popular index, offline banner) |
+| C15 | lockfile committed + `npm ls` snapshot in JOURNAL |
+| C16 | `fixture.spec.ts` (demo EAN → no-match state; fixture labeled) |
+| C18 | ops §17.3 keepalive assertion in stores-sync (commit touched gh-data) |
+
+### 15.2 copy-audit.mjs contract
+Scan `src/copy.ts` + string literals in `src/**/*.tsx` for §11.6 forbidden terms
+(case-insensitive, word-boundary); fail with file:line. Assert disclaimer string exists
+in copy.ts and is rendered in ReceiptSheet + Footer (e2e).
+
+### 15.3 Unit tests
+EAN checksum property tests (valid/invalid lengths, check digit); grades mapping +
+conflict flags; matching scores + threshold + CD exclusion; FX chain fallback order;
+governor exhaustion; manifest resolution; shard ≤20 MB assertion in publish.mjs.
+
+### 15.4 E2E (Playwright; chromium + webkit; mobile 320 & desktop 1440 projects)
+Search happy path (mocked connectors in CI; live smoke recorded in JOURNAL), SSE
+progressive render, receipt math vs golden, forwarder modal comparison, filters/sort,
+hidden-non-vinyl accordion, save/alert flows (Dexie persists across reload), scanner
+fixture path, photo identify (mock AI), Turnstile failure copy, offline mode, install
+prompt presence, preview badge/no-cache, deep-scan polling (mock dispatch).
+
+### 15.5 lighthouserc.json (budgets)
+```json
+{ "ci": { "collect": { "url": ["http://localhost:4173/"],
+    "settings": { "preset": "perf", "formFactor": "mobile", "throttlingMethod": "simulate" } },
+  "assert": { "assertions": {
+    "categories:performance": ["error", { "minScore": 0.95 }],
+    "categories:accessibility": ["error", { "minScore": 0.95 }],
+    "largest-contentful-paint": ["error", { "maxNumericValue": 2500 }],
+    "cumulative-layout-shift": ["error", { "maxNumericValue": 0.1 }],
+    "total-blocking-time": ["error", { "maxNumericValue": 200 }] } } } }
+```
+
+---
+
+## 16. Deployment Runbook (Cloudflare Dashboard + GitHub; exact order)
+
+1. **GitHub:** create **public** repo `vinylx-ai`; push `main` with all code + lockfile.
+   Add Actions secrets: `DISCOGS_TOKEN` (discogs.com → Settings → Developers → Generate
+   token); `GITHUB_TOKEN` is automatic. Create fine-grained PAT (repo access: this repo;
+   **Contents: read & write** ⟳ verify permission label) → will become Worker secret
+   `GH_DISPATCH_TOKEN`.
+2. **Cloudflare account** (no card). Note the `workers.dev` subdomain you choose.
+3. **KV:** Dashboard → Storage & Databases → KV → Create namespace `vinylx-cache` → copy
+   ID → replace placeholder in `wrangler.jsonc` → commit.
+4. **Turnstile:** Dashboard → Turnstile → Add widget: name `vinylx`, hostnames
+   `<app>.<subdomain>.workers.dev` (+ custom domain later), widget mode **Managed**
+   (invisible-leaning). Copy **site key** → Workers Builds env var
+   `VITE_TURNSTILE_SITE_KEY`; copy **secret** → Worker secret `TURNSTILE_SECRET_KEY`.
+5. **AI Gateway:** Dashboard → AI → AI Gateway → Create `vinylx`; enable **Caching**
+   (TTL 24 h) + **Rate limiting** (60 req/min per IP); note gateway id = var `AI_GATEWAY_ID`.
+6. **Workers Builds (Git import):** Dashboard → Workers & Pages → Create → **Import from
+   GitHub** → authorize → select `vinylx-ai` → build settings: build command
+   `npm run build`, deploy command `npx wrangler deploy`, branch `main`, Node 22
+   (env `NODE_VERSION=22` if prompted). Autoconfig may open a PR if it detects no
+   wrangler file — we already have one; reject duplicate config PRs.
+7. **Worker secrets/vars:** Settings → Variables & Secrets: add `DISCOGS_TOKEN`,
+   `GH_DISPATCH_TOKEN`, `TURNSTILE_SECRET_KEY`, optional `GROQ_API_KEY`/`GEMINI_API_KEY`;
+   confirm vars from wrangler (`AI_GATEWAY_ID`, `GH_OWNER`, `GH_REPO`).
+8. **Deploy:** push to `main` → build runs (≤20 min cap; 1 concurrent) → verify Deployments
+   tab green. Preview branches get Preview URLs automatically.
+9. **Cron:** confirm both triggers listed (Settings → Triggers). Free plan allows 5/account.
+10. **Actions enablement:** repo → Actions → enable; run `fx-daily` + `stores-sync` +
+    `discogs-dumps-monthly` via workflow_dispatch once; verify releases + `gh-data`
+    manifest exist; verify jsDelivr URL returns shard JSON.
+11. **Smoke (§16.4)** then **P7 window**.
+
+### 16.4 Production smoke suite (run after every deploy; record in JOURNAL)
+```bash
+curl -s https://<app>.<subdomain>.workers.dev/api/health           # {ok:true,...}
+curl -s https://<app>.<subdomain>.workers.dev/api/fx               # ZAR rates + date + source
+curl -sI https://<app>.<subdomain>.workers.dev/saved | head -n1    # 200 (SPA fallback)
+curl -sI https://<app>.<subdomain>.workers.dev/ | grep -i content-security-policy
+# identify without Turnstile token => 403 friendly; with valid token (browser) => fingerprint
+# search SSE => >=1 listing with receipt matching golden math; deep-scan poll resolves
+```
+Plus browser: install prompt, offline reload, scanner fixture path, receipt disclaimer,
+no forbidden terms visible, 320 px layout.
+
+---
+
+## 17. Operations & Monitoring
+
+### 17.1 Dashboards & thresholds (check daily during P7, weekly after)
+| Signal | Where | Alert threshold |
+|---|---|---|
+| Worker requests vs 100k/day; invocation status `exceededCpu`/1027 | Workers → Metrics | >80k/day or any 1102 spike |
+| KV reads/writes vs 100k/1k | KV dashboard | writes >800/day |
+| Neurons vs 10k/day | Workers AI dashboard | >8,000/day |
+| AI Gateway cache hit rate / rate-limit hits | AI Gateway analytics | hit rate <30% (tune prompts/cache) |
+| Turnstile solve rate | Turnstile analytics | solve rate <70% (UX issue) |
+| Browser Run minutes (if enabled) | Browser Run page | >8/10 min/day |
+| Actions scheduled runs | repo Actions | any missed run (60-day rule / cron drift) |
+| Store blocked ratio | stores-sync output report | >30% blocked → review adapters |
+| FX freshness | /api/fx date | >48 h stale |
+
+### 17.2 Failure-mode playbook
+MB 503 → backoff + Discogs fallback + cached fingerprints. Discogs 401/429 → token check /
+honor headers, pause connector, serve cached. Store 403/429 → mark blocked, link-out only.
+jsDelivr miss → raw fallback → last cached shard + "prices may be delayed" copy. KV write
+exhaustion → cache-only mode (governor). Neuron exhaustion → cached-only identify + busy
+copy. Actions dispatch failure → queue inline fan-out (≤30 stores) + "checking live
+stores" copy; retry next poll. Cron missed → /api/fx on-miss refresh covers.
+
+### 17.3 Keepalive & hygiene
+Nightly/6-hourly data commits satisfy the 60-day activity rule (C18); add a monthly
+`workflow_dispatch` heartbeat if data lanes ever pause. Prune `gh-data` to a single commit
+each publish. Review forwarders.yaml + tax.yaml monthly (rates drift); re-verify ⟳ facts
+before any dependency bump; keep AGENTS.md + JOURNAL current.
+
+---
+
+## 18. Risk Register (embed in docs/RUNBOOK.md; review at P6)
+
+| Risk | Evidence | Mitigation (implemented) |
+|---|---|---|
+| MB datacenter throttling | 503 observed | Worker egress + 1/s + cache + backoff + Discogs fallback |
+| Discogs auth tightening | 401 observed; docs "every request authenticated" | token mandatory; CC0 dumps bulk; link-out |
+| Store WAF variance | 429/403/404 observed | capability detection; blocked status; polite rates |
+| products.json disabled | 404 observed (Afrosynth/Mr Vinyl) | Woo alt; link-out; never assume platform |
+| Gemini free volatility | 20 RPD cut Dec 2025 | optional only; never core |
+| OpenRouter card gate | 1,000 RPD needs $10 | excluded from core |
+| GitHub Models retirement | retired 30 Jul 2026 | removed everywhere |
+| Scheduled workflow quirks | 60-day rule; community reports | data-commit keepalive; dispatch backup |
+| jsDelivr 20 MB / permanent cache | official docs | shard ≤20 MB; new tag per publish; raw lane for fresh scans |
+| KV 1k writes/day | official | governor §9.5; Cache API primary |
+| 10 ms CPU / 50 subreq / 6 waits | official | compact JSON; pool; fan-out cap; deep scan |
+| iTunes legal | official terms | badge + attribution + NetworkOnly + tests |
+| SARS assessment variance | official release + 2026 Act | estimates labeled; configurable rates; disclaimer |
+| Forwarder rate drift | secondary sources | yaml config + verify flags + monthly review |
+| Demo fixture not in MB | count 0 observed | labeled fixture; graceful no-match |
+| BarcodeDetector gaps | caniuse verified | zxing primary; Android-only native fast path |
+
+---
+
+## 19. Documentation Deliverables (create at P6)
+
+- `README.md` — what it is, quickstart (`npm ci && npm run dev`), scripts table, deploy
+  summary, license. (Repo docs MAY name technologies; the **app UI** may not — C6.)
+- `docs/ARCHITECTURE.md` — §5 expanded with sequence diagrams + budget tables.
+- `docs/RUNBOOK.md` — §16 + §17 + §18; secret rotation steps; rollback via Workers
+  versions (100 most recent / 30-day retention).
+- `docs/DATA-SOURCES.md` — every connector, auth, rate, license, ToS posture, verify date.
+- `docs/COMPLIANCE.md` — SARS basis + disclaimer text, Apple terms, POPIA/GDPR posture,
+  Discogs/eBay ToS boundaries.
+- `docs/QUOTAS.md` — §4 ledger + §5.4 budgets + governor design + reset times (Workers/KV/
+  AI 00:00 UTC; Gemini midnight Pacific; GitHub monthly).
+- `CHANGELOG.md` — keep-a-changelog; `JOURNAL.md` — append-only evidence log.
+
+---
+
+## 20. Final Acceptance Checklist (binary; ALL must be true)
+
+**Platform/constraints:** ☐ single Worker deployed via Dashboard Git import ☐ no
+R2/D1/Vectorize/paid products ☐ no VPS ☐ public repo ☐ wrangler matches §8.2 ☐ 2 crons ☐
+KV id real ☐ secrets server-side only ☐ lockfile + exact pins ☐ ⟳ facts re-verified & logged.
+**Function:** ☐ text/NL/barcode/photo inputs work ☐ zxing primary on WebKit ☐ fingerprint
+schema-valid ☐ vinyl-only guard + hidden accordion ☐ ≥1 live listing with correct receipt
+☐ golden V1–V5 exact ☐ de-minimis branch ☐ forwarder comparison ☐ local-SA zero-tax ☐ FX
+date+source shown ☐ deep-scan dispatch→poll resolves ☐ saved crates/alerts persist ☐
+offline shell + offline catalog ☐ installable PWA ☐ demo fixture labeled + no-match path.
+**UX/a11y/perf:** ☐ 320→1920 no overflow ☐ 44 px targets ☐ axe 0 serious ☐ reduced-motion ☐
+Lighthouse ≥0.95 perf/a11y ☐ LCP≤2.5 s ☐ CLS≤0.1 ☐ TBT≤200 ms ☐ skeletons CLS 0 ☐ exact
+legacy tokens/logo ☐ zero forbidden terms ☐ SARS disclaimer in receipt+footer ☐ iTunes
+badge+attribution, audio never cached.
+**Budgets/security:** ☐ subrequest/pool/KV/neuron governor tests green ☐ CSP headers live ☐
+SSRF allowlist ☐ secret-scan green ☐ policy tests green ☐ Turnstile 403 friendly.
+**Ops/docs:** ☐ all 5 workflows ran green ☐ releases+manifest on jsDelivr ☐ keepalive
+commit evidence ☐ monitoring thresholds documented ☐ all §19 docs present ☐ JOURNAL has
+every gate evidence ☐ 7-day P7 window clean.
+
+---
+
+## 21. Sources (verified 18 Dec 2026)
+
+Official docs extracted: developers.cloudflare.com — workers/platform/limits & pricing
+(static-assets-free footnote; 64 MiB; 5 crons; 6 waits; Zod≥4.5), kv/platform/limits,
+workers-ai/platform/pricing + llama-4-scout model page (vision/guided_json/131k),
+browser-rendering/platform/limits & pricing (Browser Run), workers/ci-cd/builds
+(+limits-and-pricing: 3,000 min/1 concurrent/20 min), turnstile/plans (20 widgets,
+unlimited challenges), ai-gateway (+reference/pricing), durable-objects/platform/pricing
+(free SQLite), workers/static-assets (SPA/run_worker_first). docs.github.com — Actions
+billing (public free) & limits (20 concurrent/6 h/35 d/256 matrix/500 MB/10 GB/REST
+5,000 hr; GITHUB_TOKEN 1,000 hr), about-releases (1,000 assets/<2 GiB/no bandwidth limit),
+GitHub Models retirement notice (30 Jul 2026). data.discogs.com (CC0 monthly dumps) +
+discogs.com/developers (auth mandatory, 60/min, UA, curr_abbr ZAR). sars.gov.za media
+release 8 Aug 2024 (de-minimis 20%+VAT from 1 Sep 2024; WCO from 1 Nov 2024); vatcalc
+(2026 Act formalization; VAT 15%). performance-partners.apple.com/search-api (~20/min;
+UPC; preview/artwork legal). jsdelivr.com/documentation (20 MB gh; permanent exact
+versions; branches 12 h; HTML text/plain). caniuse BarcodeDetector (Safari/Firefox no).
+vinylai.app (competitor: 8M releases, 1,400+ stores, 3-free-then-10/day, Market 0%).
+gripsweat.com (free archive, daily, ~$15 min, membership perks). Live probes: Frankfurter
+200 (2026-12-17, USD→ZAR 17.6791), er-api 200, currency-api jsDelivr 200, MusicBrainz 200
+then 503 (barcode count 0), iTunes ZA 200, CAA 200, raw.githubusercontent max-age=300,
+Discogs 401-without-token, store probes 429/403/404. npm/PyPI live versions §4.3.
+Search-corroborated: GitHub Dec 2025 pricing saga (public free; self-hosted fee postponed)
+[[397]][[402]]; Discogs 9% fee/max $150 [[286]], 14.6M sold 2023 [[288]]; Terapeak 3 years
+[[317]]; Gemini free cut [[336]]; Groq free class [[446]][[445]]; OpenRouter 50 RPD [[100]];
+eBay Finding decommission 5 Feb 2025 [[484]][[486]]; SA vinyl duty 0% [[362]], US HTS Free
+[[358]]; AGS 26 countries [[373]], ~$9–14/kg + $45/yr reported [[372]]; Pudo from ~R60
+[[186]], L ~R109 [[188]]; DHL disbursement concept [[364]]; Shopify products.json public
+[[415]]; Woo Store API public [[483]]; 60-day scheduled disable [[351]]; AGENTS.md
+standard practices [[9]][[19]][[12]][[25]].
+
+**End of directive. Execute §7 in order. No compromise. No deviation. Evidence or it didn't happen.**
+````

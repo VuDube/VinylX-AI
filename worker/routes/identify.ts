@@ -1,0 +1,178 @@
+import type { Context } from 'hono';
+import { DEMO_FIXTURE_EAN, isValidBarcode } from '../../shared/ean';
+import { IdentifyRequest } from '../../shared/schemas';
+import type { FingerprintData } from '../../shared/types';
+import { buildImageProxyUrl, resolveCoverArtUrl } from '../connectors/coverart';
+import { searchDiscogsRelease } from '../connectors/discogs';
+import { fetchItunesPreview } from '../connectors/itunes';
+import { lookupMusicBrainzByBarcode, searchMusicBrainzRelease } from '../connectors/musicbrainz';
+import type { Env } from '../env';
+import { resolveFingerprintWithAi } from '../lib/ai';
+import { sharedGovernor, type RequestBudget } from '../lib/quota';
+import { verifyTurnstile } from '../lib/turnstile';
+
+async function hashKey(input: string): Promise<string> {
+  const data = new TextEncoder().encode(input.trim().toLowerCase());
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest))
+    .slice(0, 12)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+export async function identify(c: Context<{ Bindings: Env; Variables: { budget: RequestBudget } }>) {
+  const budget = c.get('budget');
+  let rawBody: unknown;
+  try {
+    rawBody = await c.req.json();
+  } catch {
+    return c.json({ error: 'Invalid request payload' }, 400);
+  }
+
+  const parsed = IdentifyRequest.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json({ error: 'Please check your search input and try again.' }, 400);
+  }
+
+  const req = parsed.data;
+  const remoteIp = c.req.header('CF-Connecting-IP') ?? null;
+  const turnstileOk = await verifyTurnstile(req.turnstile_token, remoteIp, c.env, budget);
+  if (!turnstileOk) {
+    return c.json({ error: 'Busy right now — try again in a few seconds.' }, 403);
+  }
+
+  // Barcode path (0 AI neurons!)
+  if (req.kind === 'barcode' && req.barcode) {
+    if (!isValidBarcode(req.barcode)) {
+      return c.json({ error: 'That barcode checksum did not match a valid EAN or UPC.' }, 400);
+    }
+
+    const fpKey = `fp:ean:${req.barcode}`;
+    const cached = await c.env.VINYLX_CACHE.get<FingerprintData>(fpKey, 'json');
+    if (cached) {
+      return c.json({ ok: true, fingerprintKey: fpKey, fingerprint: cached, cached: true, matchCount: cached.mbid ? 1 : 0 });
+    }
+
+    const mb = await lookupMusicBrainzByBarcode(req.barcode, c.env, budget);
+    if (mb.count === 0 || !mb.match) {
+      const noMatchFp: FingerprintData = {
+        artist: req.barcode === DEMO_FIXTURE_EAN ? 'Demo Fixture Pressing' : 'Unmatched Barcode',
+        title: `Barcode ${req.barcode}`,
+        format: 'Vinyl',
+        press_year: null,
+        label: null,
+        catalog_no: null,
+        barcode_ean: req.barcode,
+        discogs_release_id: null,
+        confidence: 0,
+        mbid: null,
+      };
+      return c.json({
+        ok: true,
+        fingerprintKey: fpKey,
+        fingerprint: noMatchFp,
+        matchCount: 0,
+        noMatch: true,
+        isDemoFixture: req.barcode === DEMO_FIXTURE_EAN,
+      });
+    }
+
+    const fp = mb.match;
+    const cover = await resolveCoverArtUrl(fp.mbid, budget);
+    const itunes = await fetchItunesPreview({ term: `${fp.artist} ${fp.title}`, barcode: req.barcode }, budget);
+    fp.cover_url = cover ?? (itunes?.artworkUrl ? buildImageProxyUrl(itunes.artworkUrl) : null);
+    fp.preview_url = itunes?.previewUrl ?? null;
+    fp.track_name = itunes?.trackName ?? null;
+    fp.tracks = itunes?.tracks ?? [];
+
+    await sharedGovernor.putKv(c.env.VINYLX_CACHE, fpKey, JSON.stringify(fp), {
+      expirationTtl: 2592000,
+    });
+    return c.json({ ok: true, fingerprintKey: fpKey, fingerprint: fp, matchCount: mb.count });
+  }
+
+  // Photo or text / NL path
+  const cacheSeed = req.kind === 'photo' ? (req.image_b64?.slice(0, 512) ?? '') : (req.text ?? '');
+  const hash = await hashKey(`${req.kind}:${cacheSeed}`);
+  const fpKey = `fp:${hash}`;
+
+  if (req.kind !== 'photo') {
+    const cached = await c.env.VINYLX_CACHE.get<FingerprintData>(fpKey, 'json');
+    if (cached) {
+      return c.json({ ok: true, fingerprintKey: fpKey, fingerprint: cached, cached: true, matchCount: 1 });
+    }
+  }
+
+  const aiRes = await resolveFingerprintWithAi(c.env, {
+    kind: req.kind === 'photo' ? 'photo' : 'text',
+    ...(req.text ? { text: req.text } : {}),
+    ...(req.image_b64 ? { imageBase64: req.image_b64 } : {}),
+  });
+
+  const fp: FingerprintData = { ...aiRes.fingerprint };
+
+  // Enrich with MusicBrainz release metadata
+  const mbMatch = await searchMusicBrainzRelease(
+    { artist: fp.artist, title: fp.title, catalog_no: fp.catalog_no },
+    c.env,
+    budget,
+  );
+  if (mbMatch) {
+    if (fp.artist === 'Unknown Artist' && mbMatch.artist !== 'Unknown Artist') fp.artist = mbMatch.artist;
+    if (!fp.label && mbMatch.label) fp.label = mbMatch.label;
+    if (!fp.catalog_no && mbMatch.catalog_no) fp.catalog_no = mbMatch.catalog_no;
+    if (!fp.press_year && mbMatch.press_year) fp.press_year = mbMatch.press_year;
+    if (!fp.barcode_ean && mbMatch.barcode_ean) fp.barcode_ean = mbMatch.barcode_ean;
+    fp.mbid = mbMatch.mbid ?? null;
+    fp.confidence = Math.max(fp.confidence, mbMatch.confidence);
+  }
+
+  const cover = await resolveCoverArtUrl(fp.mbid, budget);
+  const itunes = await fetchItunesPreview(
+    { term: `${fp.artist !== 'Unknown Artist' ? fp.artist : ''} ${fp.title}`.trim(), barcode: fp.barcode_ean },
+    budget,
+  );
+
+  const discogs = await searchDiscogsRelease(
+    `${fp.artist !== 'Unknown Artist' ? fp.artist : ''} ${fp.title} ${fp.catalog_no ?? ''}`.trim(),
+    c.env,
+    budget,
+  );
+  if (discogs) {
+    fp.discogs_release_id = discogs.id;
+    if (discogs.tracklist && discogs.tracklist.length > 0) {
+      fp.tracks = discogs.tracklist.map((t) => `${t.position ? `${t.position} · ` : ''}${t.title}`);
+    }
+    if (discogs.lowest_price_zar) {
+      fp.market_range_zar = {
+        low: Math.round(discogs.lowest_price_zar),
+        median: Math.round(discogs.lowest_price_zar * 1.25),
+        high: Math.round(discogs.lowest_price_zar * 1.7),
+      };
+    }
+  }
+
+  fp.cover_url =
+    cover ??
+    (itunes?.artworkUrl ? buildImageProxyUrl(itunes.artworkUrl) : null) ??
+    (discogs?.thumb && discogs.thumb.startsWith('https://i.discogs.com/')
+      ? buildImageProxyUrl(discogs.thumb)
+      : null);
+  fp.preview_url = itunes?.previewUrl ?? null;
+  fp.track_name = itunes?.trackName ?? null;
+  if (!fp.tracks || fp.tracks.length === 0) {
+    fp.tracks = itunes?.tracks ?? [];
+  }
+
+  await sharedGovernor.putKv(c.env.VINYLX_CACHE, fpKey, JSON.stringify(fp), {
+    expirationTtl: 2592000,
+  });
+
+  return c.json({
+    ok: true,
+    fingerprintKey: fpKey,
+    fingerprint: fp,
+    aiUsed: aiRes.aiUsed,
+    matchCount: 1,
+  });
+}

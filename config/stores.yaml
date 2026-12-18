@@ -1,0 +1,111 @@
+stores:
+  - id: afrosynth
+    name: Afrosynth Records
+    base_url: https://www.afrosynth.co.za
+    country: ZA
+    platform: custom
+    status: unknown
+    ships_to_za: "yes"
+    shipping_flat_zar: 95
+    rate_limit_rps: 0.5
+    robots_checked_at: null
+    notes: "Johannesburg specialist South African vinyl shop; capability probe returned 404 on products.json (link-out / custom)"
+  - id: mr-vinyl
+    name: Mr Vinyl
+    base_url: https://mrvinyl.co.za
+    country: ZA
+    platform: custom
+    status: unknown
+    ships_to_za: "yes"
+    shipping_flat_zar: 99
+    rate_limit_rps: 0.5
+    robots_checked_at: null
+    notes: "Johannesburg retail store; products.json returned 404 in baseline probe"
+  - id: record-mad
+    name: Record Mad
+    base_url: https://recordmad.co.za
+    country: ZA
+    platform: woo
+    status: unknown
+    ships_to_za: "yes"
+    shipping_flat_zar: 100
+    rate_limit_rps: 0.5
+    robots_checked_at: null
+    notes: "Cape Town specialist vinyl store; verify Woo Store API via detect-platform"
+  - id: turntable-lab
+    name: Turntable Lab
+    base_url: https://www.turntablelab.com
+    country: US
+    platform: shopify
+    status: unknown
+    ships_to_za: "yes"
+    shipping_flat_zar: null
+    rate_limit_rps: 0.5
+    robots_checked_at: null
+    notes: "US Shopify storefront; baseline probe observed 429 on bulk products.json"
+  - id: rough-trade
+    name: Rough Trade
+    base_url: https://www.roughtrade.com
+    country: GB
+    platform: custom
+    status: unknown
+    ships_to_za: "yes"
+    shipping_flat_zar: null
+    rate_limit_rps: 0.5
+    robots_checked_at: null
+    notes: "UK/US independent record store; baseline probe observed 403 WAF"
+  - id: norman-records
+    name: Norman Records
+    base_url: https://www.normanrecords.com
+    country: GB
+    platform: custom
+    status: unknown
+    ships_to_za: "yes"
+    shipping_flat_zar: null
+    rate_limit_rps: 0.5
+    robots_checked_at: null
+    notes: "Leeds UK store; baseline probe observed 403"
+  - id: hhv
+    name: HHV Records
+    base_url: https://www.hhv.de
+    country: DE
+    platform: custom
+    status: unknown
+    ships_to_za: "yes"
+    shipping_flat_zar: null
+    rate_limit_rps: 0.5
+    robots_checked_at: null
+    notes: "Berlin Germany vinyl retailer; EU hub friendly"
+  - id: juno-records
+    name: Juno Records
+    base_url: https://www.juno.co.uk
+    country: GB
+    platform: custom
+    status: unknown
+    ships_to_za: "yes"
+    shipping_flat_zar: null
+    rate_limit_rps: 0.5
+    robots_checked_at: null
+    notes: "UK electronic & broken beat specialist"
+  - id: bandcamp-linkout
+    name: Bandcamp
+    base_url: https://bandcamp.com
+    country: US
+    platform: linkout
+    status: ok
+    ships_to_za: unknown
+    shipping_flat_zar: null
+    rate_limit_rps: 0.5
+    robots_checked_at: null
+    notes: "Direct label link-out"
+  - id: discogs-marketplace
+    name: Discogs Marketplace
+    base_url: https://www.discogs.com
+    country: US
+    platform: linkout
+    status: ok
+    ships_to_za: unknown
+    shipping_flat_zar: null
+    rate_limit_rps: 1.0
+    robots_checked_at: null
+    notes: "API metadata + direct release link-out only (no marketplace scraping per C8)"

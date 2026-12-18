@@ -1,0 +1,27 @@
+name: deep-scan
+on:
+  repository_dispatch:
+    types: [deep-scan]
+permissions:
+  contents: write
+concurrency:
+  group: deep-scan-${{ github.event.client_payload.jobId }}
+  cancel-in-progress: false
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/deep-scan.mjs
+        env:
+          JOB_ID: ${{ github.event.client_payload.jobId }}
+          QUERY: ${{ github.event.client_payload.query }}
+          FINGERPRINT: ${{ toJSON(github.event.client_payload.fingerprint) }}
+          DISCOGS_TOKEN: ${{ secrets.DISCOGS_TOKEN }}
+      - run: node scripts/publish.mjs --lane=gh-data --paths=out/scans/${{ github.event.client_payload.jobId }}.json

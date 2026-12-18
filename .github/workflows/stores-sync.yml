@@ -1,0 +1,49 @@
+name: stores-sync
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency:
+  group: stores-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    strategy:
+      max-parallel: 10
+      matrix:
+        chunk: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/stores-sync.mjs --chunk=${{ matrix.chunk }}
+        env:
+          DISCOGS_TOKEN: ${{ secrets.DISCOGS_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.chunk }}
+          path: out/shards/*.json
+          retention-days: 3
+  publish:
+    needs: sync
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          path: out/shards
+          merge-multiple: true
+      - run: node scripts/publish.mjs --lane=release --paths=out/shards/*.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

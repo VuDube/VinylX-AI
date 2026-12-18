@@ -1,0 +1,10 @@
+vat_rate: 0.15
+uplift_rate: 0.10
+vinyl_duty_rate: 0.0
+conservative_duty_buffer: 0.05
+clearance_fee_default_zar: 150
+de_minimis:
+  threshold_zar: 500
+  flat_duty_rate: 0.20
+  effective_date: "2024-09-01"
+  notes: "SARS interim de-minimis 20% flat duty + 15% VAT on <= R500 customs value; all figures are estimates."

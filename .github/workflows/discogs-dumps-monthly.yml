@@ -1,0 +1,25 @@
+name: discogs-dumps-monthly
+on:
+  schedule:
+    - cron: "0 2 1 * *"
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency:
+  group: discogs-dumps
+  cancel-in-progress: false
+jobs:
+  build-index:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/discogs-dumps.mjs
+      - run: node scripts/publish.mjs --lane=release --paths=out/index/*.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

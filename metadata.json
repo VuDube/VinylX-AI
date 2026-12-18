@@ -1,0 +1,6 @@
+{
+  "name": "VinylX-AI",
+  "description": "Compare verified vinyl listings worldwide with deterministic door-to-door ZAR landed cost in South Africa.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

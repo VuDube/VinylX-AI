@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VinylX-AI — Offline</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #1a1a1a;
+        color: #f1eee7;
+        font-family: system-ui, -apple-system, sans-serif;
+        padding: 24px;
+        text-align: center;
+      }
+      .card {
+        max-width: 420px;
+        background: #252422;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 8px;
+        padding: 24px;
+      }
+      h1 { font-size: 1.5rem; margin: 0 0 8px; color: #d1a84b; }
+      p { margin: 0 0 16px; color: #a39e94; line-height: 1.5; }
+      button {
+        background: #d1a84b;
+        color: #161616;
+        border: 0;
+        border-radius: 6px;
+        padding: 10px 18px;
+        font-weight: 600;
+        cursor: pointer;
+        min-height: 44px;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <h1>You are offline</h1>
+      <p>Saved crates and offline records remain available when you reopen VinylX-AI. Reconnect to check live store prices.</p>
+      <button type="button" onclick="window.location.href='/'">Return Home</button>
+    </main>
+  </body>
+</html>

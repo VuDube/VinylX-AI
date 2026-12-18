@@ -1,0 +1,33 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "vinylx-ai",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-18",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "VINYLX_CACHE",
+      "id": "<CREATE_VIA_DASHBOARD_RUNBOOK_STEP_3>"
+    }
+  ],
+  "triggers": {
+    "crons": ["10 6 * * *", "20 6 * * *"]
+  },
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "AI_GATEWAY_ID": "vinylx",
+    "GH_OWNER": "<github-owner>",
+    "GH_REPO": "vinylx-ai",
+    "DISPLAY_CURRENCY_DEFAULT": "ZAR"
+  }
+}

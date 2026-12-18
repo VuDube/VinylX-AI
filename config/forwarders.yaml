@@ -1,0 +1,41 @@
+packed_weight_kg:
+  single_lp: 0.45
+  double_lp: 0.75
+hubs:
+  aramex_global_shopper:
+    name: Aramex Global Shopper
+    countries: 26            # verified 2026
+    membership_usd_per_year: 45   # VERIFY: secondary source; confirm on aramexglobalshopper.com
+    rate_usd_per_kg:
+      US: 9
+      UK: 11
+      DE: 12
+      IT: 12
+      AU: 14
+      JP: 13
+    transit_days:
+      US: [7, 14]
+      UK: [5, 10]
+      DE: [6, 12]
+      IT: [7, 14]
+      AU: [10, 18]
+      JP: [8, 16]
+  myus:
+    name: MyUS
+    membership: free_tier_exists
+    verify: true
+  stackry:
+    name: Stackry
+    membership: free_tier_exists
+    verify: true
+  forward2me:
+    name: Forward2Me
+    membership: pay_per_ship
+    verify: true
+local_sa:
+  pudo:
+    locker_to_locker_from_zar: 60
+    size_L_zar: 109
+  courier_guy:
+    economy_from_zar: 85
+clearance_fee_default_zar: 150

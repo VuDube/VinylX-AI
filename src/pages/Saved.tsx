@@ -1,0 +1,212 @@
+import React, { useEffect, useState } from 'react';
+import { Bell, Disc3, Search, Trash2 } from 'lucide-react';
+import { useOutletContext } from 'react-router';
+import { COPY } from '../copy';
+import {
+  db,
+  ensurePopularCatalogSeeded,
+  type OfflineCatalogEntry,
+  type PriceAlertItem,
+  type SavedCrateItem,
+} from '../lib/db';
+import { formatMoneyFromZar } from '../lib/fx-display';
+import { queryOfflineSearchIndex, seedOfflineSearchIndex } from '../lib/search-client';
+import { useAppStore } from '../lib/store';
+import type { AppShellContext } from './Home';
+
+export const Saved: React.FC = () => {
+  const { runSearch } = useOutletContext<AppShellContext>();
+  const currency = useAppStore((s) => s.currency);
+  const fx = useAppStore((s) => s.fx);
+  const pushToast = useAppStore((s) => s.pushToast);
+
+  const [crates, setCrates] = useState<SavedCrateItem[]>([]);
+  const [alerts, setAlerts] = useState<PriceAlertItem[]>([]);
+  const [offlineQuery, setOfflineQuery] = useState('');
+  const [offlineResults, setOfflineResults] = useState<OfflineCatalogEntry[]>([]);
+
+  useEffect(() => {
+    db.savedCrates.orderBy('savedAt').reverse().toArray().then(setCrates).catch(() => undefined);
+    db.alerts.orderBy('createdAt').reverse().toArray().then(setAlerts).catch(() => undefined);
+    ensurePopularCatalogSeeded().then((entries) => {
+      seedOfflineSearchIndex(entries);
+      setOfflineResults(entries);
+    });
+  }, []);
+
+  useEffect(() => {
+    const q = offlineQuery.trim();
+    if (!q) {
+      ensurePopularCatalogSeeded().then(setOfflineResults);
+      return;
+    }
+    queryOfflineSearchIndex(q).then(setOfflineResults);
+  }, [offlineQuery]);
+
+  const handleTargetChange = async (item: SavedCrateItem, targetZar: number) => {
+    await db.savedCrates.update(item.id, { targetZar });
+    setCrates((prev) => prev.map((c) => (c.id === item.id ? { ...c, targetZar } : c)));
+  };
+
+  const handleRemoveCrate = async (id: string) => {
+    await db.savedCrates.delete(id);
+    setCrates((prev) => prev.filter((c) => c.id !== id));
+    pushToast('Removed from saved crate.', 'gold');
+  };
+
+  const handleRemoveAlert = async (id: string) => {
+    await db.alerts.delete(id);
+    setAlerts((prev) => prev.filter((a) => a.id !== id));
+    pushToast('Alert deleted.', 'gold');
+  };
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 space-y-10">
+      <section>
+        <h1 className="font-display text-3xl font-bold text-foreground">{COPY.saved.title}</h1>
+        <p className="mt-2 text-sm text-muted-foreground">{COPY.settings.privacyNote}</p>
+
+        {crates.length === 0 ? (
+          <div className="mt-6 rounded-lg border border-border bg-card p-8 text-center text-sm text-muted-foreground">
+            {COPY.saved.empty}
+          </div>
+        ) : (
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {crates.map((item) => (
+              <article key={item.id} className="rounded-lg border border-border bg-card p-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded bg-secondary">
+                    {item.cover_url ? (
+                      <img
+                        src={item.cover_url}
+                        alt={item.title}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <Disc3 className="h-7 w-7 text-primary/70" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs text-primary truncate">{item.artist}</p>
+                    <h2 className="font-semibold text-foreground truncate">{item.title}</h2>
+                    <p
+                      className={`mt-1 text-xs font-medium ${
+                        item.availableNow ? 'text-trust' : 'text-muted-foreground'
+                      }`}
+                    >
+                      {item.availableNow ? COPY.saved.availableNow : COPY.saved.watching}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveCrate(item.id)}
+                    aria-label={`Remove ${item.title}`}
+                    className="flex min-h-[44px] min-w-[44px] -mr-2 -mt-2 items-center justify-center text-muted-foreground hover:text-destructive cursor-pointer"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="mt-4 border-t border-border pt-3">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-muted-foreground">Target landed cap</span>
+                    <span className="font-mono font-semibold tabular-nums text-primary">
+                      {formatMoneyFromZar(item.targetZar, currency, fx)}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={350}
+                    max={4500}
+                    step={50}
+                    value={item.targetZar}
+                    aria-label={`Target price for ${item.title}`}
+                    onChange={(e) => handleTargetChange(item, Number(e.target.value))}
+                    className="mt-2 w-full accent-primary cursor-pointer"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => runSearch({ kind: 'text', value: `${item.artist} - ${item.title}` })}
+                    className="mt-2 min-h-[44px] w-full rounded-md border border-border text-xs font-semibold text-foreground hover:border-primary/50 cursor-pointer"
+                  >
+                    Check Live Prices
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section id="alerts" className="border-t border-border pt-8">
+        <h2 className="font-display text-2xl font-bold text-foreground">Active Alerts</h2>
+        {alerts.length === 0 ? (
+          <p className="mt-3 text-sm text-muted-foreground">No restock alerts saved yet.</p>
+        ) : (
+          <div className="mt-4 divide-y divide-border rounded-lg border border-border bg-card">
+            {alerts.map((alert) => (
+              <div
+                key={alert.id}
+                className="flex items-center justify-between gap-4 px-4 py-3"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <Bell className="h-4 w-4 shrink-0 text-primary" />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-foreground">{alert.title}</p>
+                    <p className="font-mono text-xs tabular-nums text-muted-foreground">
+                      Max landed budget: {formatMoneyFromZar(alert.maxZar, currency, fx)}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveAlert(alert.id)}
+                  aria-label={`Delete alert for ${alert.title}`}
+                  className="flex min-h-[44px] min-w-[44px] items-center justify-center text-muted-foreground hover:text-destructive cursor-pointer"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="border-t border-border pt-8">
+        <h2 className="font-display text-2xl font-bold text-foreground">Offline Popular Pressings</h2>
+        <div className="mt-3 flex min-h-[44px] items-center gap-2 rounded-md border border-input bg-card px-3">
+          <Search className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+          <input
+            type="search"
+            value={offlineQuery}
+            onChange={(e) => setOfflineQuery(e.target.value)}
+            placeholder={COPY.saved.offlineSearchPlaceholder}
+            aria-label={COPY.saved.offlineSearchPlaceholder}
+            className="h-11 w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+          />
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {offlineResults.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              onClick={() => runSearch({ kind: 'text', value: `${entry.artist} - ${entry.title}` })}
+              className="rounded-lg border border-border bg-card p-4 text-left hover:border-primary/50 cursor-pointer"
+            >
+              <p className="text-xs text-primary">{entry.artist}</p>
+              <p className="font-semibold text-foreground">{entry.title}</p>
+              <p className="mt-1 font-mono text-xs text-muted-foreground">
+                {entry.label} · {entry.catalog_no} · {entry.year}
+              </p>
+              <p className="mt-2 font-mono text-sm font-semibold tabular-nums text-foreground">
+                Typical landed: {formatMoneyFromZar(entry.estZar, currency, fx)}
+              </p>
+            </button>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+};
