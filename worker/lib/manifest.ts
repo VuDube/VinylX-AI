@@ -1,3 +1,5 @@
+import { STORES_CONFIG } from '../../shared/config';
+import { normalizeGrade } from '../../shared/grades';
 import { landedCost } from '../../shared/landed-cost';
 import { assessListingMatch } from '../../shared/matching';
 import {
@@ -145,28 +147,47 @@ export async function searchShardsForFingerprint(
     });
     if (!match.accepted) continue;
 
-    const currency = (rec.currency ?? 'USD').toUpperCase();
+    const storeCfg = rec.store_id
+      ? STORES_CONFIG.find((s) => s.id === rec.store_id)
+      : undefined;
+    const currency = (rec.currency ?? storeCfg?.default_currency ?? 'USD').toUpperCase();
     const priceZar = convertToZar(rec.price, currency, fx);
-    const isLocal = rec.store_country === 'ZA';
-    const shipZar = isLocal ? 95 : convertToZar(20, 'USD', fx);
+    const isLocal = (rec.store_country ?? storeCfg?.country) === 'ZA';
+    const shipZar =
+      typeof rec.shipping_zar === 'number'
+        ? rec.shipping_zar
+        : typeof rec.shipping_orig === 'number'
+          ? convertToZar(rec.shipping_orig, currency, fx)
+          : storeCfg?.shipping_flat_zar !== undefined && storeCfg.shipping_flat_zar !== null
+            ? storeCfg.shipping_flat_zar
+            : storeCfg
+              ? convertToZar(storeCfg.default_shipping_orig, storeCfg.default_currency, fx)
+              : 0;
+    const grade = normalizeGrade(rec.condition_raw ?? null, rec.title);
+    const resolvedGoldmine = rec.condition_goldmine ?? grade.goldmine;
     const landed = landedCost({ itemZar: priceZar, shipZar, local: isLocal });
 
     out.push({
       id: `shard:${rec.store_id ?? 'cat'}:${rec.discogs_id ?? out.length}`,
-      store: rec.store ?? 'Partner Store Catalog',
-      store_country: rec.store_country ?? 'US',
+      store: rec.store ?? storeCfg?.name ?? 'Partner Store Catalog',
+      store_country: rec.store_country ?? storeCfg?.country ?? 'US',
       url: rec.url,
       title: rec.artist ? `${rec.artist} — ${rec.title}` : rec.title,
       format: rec.format ?? 'Vinyl',
-      condition_raw: 'Sealed',
-      condition_goldmine: 'M',
-      grade_flags: [],
+      condition_raw: rec.condition_raw ?? null,
+      condition_goldmine: resolvedGoldmine,
+      grade_flags: grade.flags,
       price: rec.price,
       currency,
       price_zar: Math.round(priceZar * 100) / 100,
       in_stock: rec.in_stock ?? true,
-      ships_to: isLocal ? 'local' : 'unknown',
-      shipping_zar: Math.round(shipZar * 100) / 100,
+      ships_to: isLocal ? 'local' : storeCfg?.ships_to_za === 'yes' ? 'direct' : 'unknown',
+      shipping_zar:
+        typeof rec.shipping_zar === 'number' ||
+        typeof rec.shipping_orig === 'number' ||
+        Boolean(storeCfg)
+          ? Math.round(shipZar * 100) / 100
+          : null,
       image: rec.image ?? null,
       match_score: match.score,
       landed: {

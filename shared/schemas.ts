@@ -58,7 +58,7 @@ export const IdentifyRequest = z
       .optional(),
     image_b64: z.string().max(2_000_000).optional(),
     audio_b64: z.string().max(1_500_000).optional(),
-    turnstile_token: z.string().default(''),
+    turnstile_token: z.string().min(1),
   })
   .strict();
 
@@ -107,6 +107,10 @@ export const ShardRecordSchema = z.object({
   currency: z.string().optional(),
   in_stock: z.boolean().optional(),
   image: z.string().nullable().optional(),
+  condition_raw: z.string().nullable().optional(),
+  condition_goldmine: z.enum(['M', 'NM', 'VG+', 'VG', 'G+', 'G', 'F', 'P']).nullable().optional(),
+  shipping_zar: z.number().min(0).nullable().optional(),
+  shipping_orig: z.number().min(0).nullable().optional(),
 });
 
 export type ShardRecordType = z.infer<typeof ShardRecordSchema>;

@@ -13,7 +13,7 @@ import {
   tryParseFingerprint,
 } from './ai-schemas';
 import { P_AUDITOR, P_RESOLVER, P_VISION } from './prompts';
-import { computeActualNeurons, NEURON_RATES, sharedGovernor } from './quota';
+import { computeActualNeurons, NEURON_RATES, sharedGovernor, type RequestBudget } from './quota';
 
 const TEXT_MODEL = '@cf/qwen/qwen3-30b-a3b-fp8';
 const VISION_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
@@ -39,10 +39,13 @@ async function runWorkersAiChat(
   model: string,
   messages: unknown[],
   schema: Record<string, unknown>,
+  budget?: RequestBudget,
 ): Promise<string | null> {
   if (!env.AI) return null;
   const est = NEURON_RATES[model]?.typical ?? 10;
-  if (!(await sharedGovernor.canSpendNeurons(env.VINYLX_CACHE, est))) return null;
+  if (!(await sharedGovernor.canSpendNeurons(env.VINYLX_CACHE, est, undefined, budget))) {
+    return null;
+  }
 
   const res = (await env.AI.run(
     model,
@@ -56,7 +59,12 @@ async function runWorkersAiChat(
   )) as WorkersAiResponse;
 
   const usage = res?.usage ?? res?.result?.usage;
-  await sharedGovernor.recordNeurons(env.VINYLX_CACHE, computeActualNeurons(model, usage));
+  await sharedGovernor.recordNeurons(
+    env.VINYLX_CACHE,
+    computeActualNeurons(model, usage),
+    undefined,
+    budget,
+  );
   return res?.response ?? res?.result?.response ?? null;
 }
 
@@ -119,12 +127,13 @@ async function runDirectGeminiRest(
 export async function resolveFingerprintWithAi(
   env: Env,
   input: { kind: 'text' | 'photo'; text?: string; imageBase64?: string },
+  budget?: RequestBudget,
 ): Promise<{ fingerprint: FingerprintSchemaType; aiUsed: boolean }> {
   if (input.kind === 'photo' && input.imageBase64) {
     const imgUrl = input.imageBase64.startsWith('data:')
       ? input.imageBase64
       : `data:image/jpeg;base64,${input.imageBase64}`;
-    const raw = await runWorkersAiChat(
+    let raw = await runWorkersAiChat(
       env,
       VISION_MODEL,
       [
@@ -141,8 +150,31 @@ export async function resolveFingerprintWithAi(
         },
       ],
       FINGERPRINT_JSON_SCHEMA,
+      budget,
     );
     let fp = tryParseFingerprint(raw);
+    if (!fp && raw) {
+      raw = await runWorkersAiChat(
+        env,
+        VISION_MODEL,
+        [
+          { role: 'system', content: P_VISION },
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'text',
+                text: 'Return ONLY valid JSON matching the exact schema for this vinyl sleeve or label.',
+              },
+              { type: 'image_url', image_url: { url: imgUrl } },
+            ],
+          },
+        ],
+        FINGERPRINT_JSON_SCHEMA,
+        budget,
+      );
+      fp = tryParseFingerprint(raw);
+    }
     if (fp) return { fingerprint: fp, aiUsed: true };
 
     const gemRaw = env.LOCAL_GEMINI_RUNNER
@@ -216,6 +248,7 @@ export async function auditListingWithAi(
   env: Env,
   fp: FingerprintData,
   listing: ListingData,
+  budget?: RequestBudget,
 ): Promise<AuditorVerdictType | null> {
   const prompt = JSON.stringify({
     fingerprint: {
@@ -242,6 +275,7 @@ export async function auditListingWithAi(
           { role: 'user', content: prompt },
         ],
         AUDITOR_JSON_SCHEMA,
+        budget,
       )
     : env.LOCAL_GEMINI_RUNNER
       ? await env.LOCAL_GEMINI_RUNNER({

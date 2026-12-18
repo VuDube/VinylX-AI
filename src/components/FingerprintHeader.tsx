@@ -68,11 +68,21 @@ export const FingerprintHeader: React.FC<FingerprintHeaderProps> = ({
             {fingerprint.market_range_zar && (
               <p className="mt-2 font-mono text-xs tabular-nums text-muted-foreground">
                 {COPY.results.marketRangePrefix} {COPY.results.marketLow}{' '}
-                {formatMoneyFromZar(fingerprint.market_range_zar.low, currency, fx)} ·{' '}
-                {COPY.results.marketMedian}{' '}
-                {formatMoneyFromZar(fingerprint.market_range_zar.median, currency, fx)} ·{' '}
-                {COPY.results.marketHigh}{' '}
-                {formatMoneyFromZar(fingerprint.market_range_zar.high, currency, fx)}
+                {formatMoneyFromZar(fingerprint.market_range_zar.low, currency, fx)}
+                {fingerprint.market_range_zar.median !== null && (
+                  <>
+                    {' '}
+                    · {COPY.results.marketMedian}{' '}
+                    {formatMoneyFromZar(fingerprint.market_range_zar.median, currency, fx)}
+                  </>
+                )}
+                {fingerprint.market_range_zar.high !== null && (
+                  <>
+                    {' '}
+                    · {COPY.results.marketHigh}{' '}
+                    {formatMoneyFromZar(fingerprint.market_range_zar.high, currency, fx)}
+                  </>
+                )}
               </p>
             )}
           </div>

@@ -21,7 +21,7 @@ export interface FingerprintData {
   preview_url?: string | null;
   track_name?: string | null;
   tracks?: string[];
-  market_range_zar?: { low: number; median: number; high: number } | null;
+  market_range_zar?: { low: number; median: number | null; high: number | null } | null;
 }
 
 export interface LandedBreakdown {

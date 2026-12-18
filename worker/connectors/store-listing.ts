@@ -4,8 +4,11 @@ import { landedCost } from '../../shared/landed-cost';
 import { assessListingMatch } from '../../shared/matching';
 import type { FingerprintData, FxRatesData, ListingData } from '../../shared/types';
 import type { Env } from '../env';
-import { sharedGovernor } from '../lib/quota';
+import { consumeSubrequest, sharedGovernor, type RequestBudget } from '../lib/quota';
 import { convertToZar } from './fx';
+
+const BLOCKED_INDEX_KEY = 'store:blocked:index';
+const BLOCKED_TTL_MS = 21_600 * 1000;
 
 export interface StoreProbeOutcome {
   storeId: string;
@@ -30,18 +33,51 @@ export interface RawStoreCandidate {
   label?: string | null;
 }
 
-export async function markStoreBlocked(env: Env, storeId: string): Promise<void> {
-  await sharedGovernor.putKv(
-    env.VINYLX_CACHE,
-    `store:status:${storeId}`,
-    JSON.stringify({ status: 'blocked', ts: Date.now() }),
-    { expirationTtl: 21600, mandatory: false },
-  );
+type BlockedIndexMap = Record<string, number>;
+
+async function loadBlockedIndex(env: Env, budget?: RequestBudget): Promise<BlockedIndexMap> {
+  if (budget && !consumeSubrequest(budget)) return {};
+  const raw = await env.VINYLX_CACHE.get<BlockedIndexMap>(BLOCKED_INDEX_KEY, 'json');
+  if (!raw || typeof raw !== 'object') return {};
+  const now = Date.now();
+  const active: BlockedIndexMap = {};
+  for (const [id, expiresAt] of Object.entries(raw)) {
+    if (typeof expiresAt === 'number' && expiresAt > now) {
+      active[id] = expiresAt;
+    }
+  }
+  return active;
 }
 
-export async function isStoreBlocked(env: Env, storeId: string): Promise<boolean> {
-  const rec = await env.VINYLX_CACHE.get<{ status?: string }>(`store:status:${storeId}`, 'json');
-  return rec?.status === 'blocked';
+export async function getBlockedStoreSet(
+  env: Env,
+  budget?: RequestBudget,
+): Promise<Set<string>> {
+  const index = await loadBlockedIndex(env, budget);
+  return new Set(Object.keys(index));
+}
+
+export async function markStoreBlocked(
+  env: Env,
+  storeId: string,
+  budget?: RequestBudget,
+): Promise<void> {
+  const index = await loadBlockedIndex(env, budget);
+  index[storeId] = Date.now() + BLOCKED_TTL_MS;
+  await sharedGovernor.putKv(env.VINYLX_CACHE, BLOCKED_INDEX_KEY, JSON.stringify(index), {
+    expirationTtl: 21600,
+    mandatory: false,
+    ...(budget ? { budget } : {}),
+  });
+}
+
+export async function isStoreBlocked(
+  env: Env,
+  storeId: string,
+  budget?: RequestBudget,
+): Promise<boolean> {
+  const index = await loadBlockedIndex(env, budget);
+  return Boolean(index[storeId]);
 }
 
 export function buildListingFromCandidate(

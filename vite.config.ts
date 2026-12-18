@@ -47,7 +47,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
+          enabled: false,
           type: 'module',
         },
       }),
@@ -79,20 +79,6 @@ export default defineConfig(() => {
           const html = fs.readFileSync(htmlPath, 'utf8');
           if (!html.includes('rel="preload" as="font"')) {
             fs.writeFileSync(htmlPath, html.replace('</head>', `    ${tags}\n  </head>`), 'utf8');
-          }
-        },
-      },
-      // Copies src/assets into dist/ so root-relative URLs still resolve in production builds.
-      {
-        name: 'copy-unbundled-src-assets',
-        apply: 'build',
-        closeBundle(error?: Error): void {
-          if (error) return;
-          const distDir = path.resolve(import.meta.dirname, 'dist');
-          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
-          const distAssets = path.resolve(distDir, 'src/assets');
-          if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
           }
         },
       },

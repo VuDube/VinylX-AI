@@ -5,7 +5,7 @@ import { forwarderLandedCost, landedCost } from '../../shared/landed-cost';
 import type { ListingData } from '../../shared/types';
 import { ForwarderModal } from '../components/ForwarderModal';
 import { ReceiptSheet } from '../components/ReceiptSheet';
-import { FORWARDER_HUBS, PACKED_WEIGHTS_KG } from '../config';
+import { CLIENT_TAX_DEFAULTS, FORWARDER_HUBS, PACKED_WEIGHTS_KG } from '../config';
 import { COPY } from '../copy';
 import { formatMoneyFromZar } from '../lib/fx-display';
 import { useAppStore } from '../lib/store';
@@ -16,6 +16,9 @@ export const RecordPage: React.FC = () => {
   const listings = useAppStore((s) => s.activeListings);
   const currency = useAppStore((s) => s.currency);
   const fx = useAppStore((s) => s.fx);
+  const includeVat = useAppStore((s) => s.includeVat);
+  const conservativeDuty = useAppStore((s) => s.conservativeDuty);
+  const clearanceFeeZar = useAppStore((s) => s.clearanceFeeZar);
   const setPreviewTrack = useAppStore((s) => s.setPreviewTrack);
   const [receiptListing, setReceiptListing] = useState<ListingData | null>(null);
   const [forwarderListing, setForwarderListing] = useState<ListingData | null>(null);
@@ -38,18 +41,54 @@ export const RecordPage: React.FC = () => {
     );
   }
 
-  const usdRate = fx.rates.USD ?? 17.6791;
-  const basePriceZar = listings[0]?.price_zar ?? 45 * usdRate;
+  const computeListingTotal = (item: ListingData) => {
+    const isLocal = item.ships_to === 'local';
+    return landedCost({
+      itemZar: item.price_zar,
+      shipZar: item.shipping_zar ?? 0,
+      dutyRate: conservativeDuty
+        ? CLIENT_TAX_DEFAULTS.conservativeDutyRate
+        : CLIENT_TAX_DEFAULTS.vinylDutyRate,
+      uplift: CLIENT_TAX_DEFAULTS.upliftRate,
+      vat: includeVat ? CLIENT_TAX_DEFAULTS.vatRate : 0,
+      clearance: isLocal ? 0 : clearanceFeeZar,
+      local: isLocal,
+    });
+  };
+
+  const intlOffers = listings.filter((l) => l.ships_to !== 'local');
+  const localOffers = listings.filter((l) => l.ships_to === 'local');
+
+  const bestDirectOffer = intlOffers.length
+    ? intlOffers.reduce((best, cur) =>
+        computeListingTotal(cur).total < computeListingTotal(best).total ? cur : best,
+      )
+    : null;
+  const bestLocalOffer = localOffers.length
+    ? localOffers.reduce((best, cur) =>
+        computeListingTotal(cur).total < computeListingTotal(best).total ? cur : best,
+      )
+    : null;
+
+  const usdRate = fx.rates.USD ?? 0;
   const ukHub = FORWARDER_HUBS.find((h) => h.code === 'UK') ?? FORWARDER_HUBS[0]!;
-  const directEstimate = landedCost({ itemZar: basePriceZar, shipZar: 28 * usdRate });
-  const fwdEstimate = forwarderLandedCost({
-    itemZar: basePriceZar,
-    originDomesticShipZar: ukHub.domShipUsd * usdRate,
-    weightKg: PACKED_WEIGHTS_KG.doubleLp,
-    hubRateUsdPerKg: ukHub.rateUsdPerKg,
-    usdToZar: usdRate,
-  });
-  const localEstimate = landedCost({ itemZar: 850, shipZar: 60, local: true });
+  const directEstimate = bestDirectOffer ? computeListingTotal(bestDirectOffer) : null;
+  const fwdEstimate =
+    bestDirectOffer && usdRate > 0
+      ? forwarderLandedCost({
+          itemZar: bestDirectOffer.price_zar,
+          originDomesticShipZar: ukHub.domShipUsd * usdRate,
+          weightKg: PACKED_WEIGHTS_KG.doubleLp,
+          hubRateUsdPerKg: ukHub.rateUsdPerKg,
+          usdToZar: usdRate,
+          dutyRate: conservativeDuty
+            ? CLIENT_TAX_DEFAULTS.conservativeDutyRate
+            : CLIENT_TAX_DEFAULTS.vinylDutyRate,
+          vat: includeVat ? CLIENT_TAX_DEFAULTS.vatRate : 0,
+          clearance: clearanceFeeZar,
+        })
+      : null;
+  const localEstimate = bestLocalOffer ? computeListingTotal(bestLocalOffer) : null;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
@@ -134,15 +173,21 @@ export const RecordPage: React.FC = () => {
               <div className="rounded-md border border-border bg-secondary/40 p-4">
                 <p className="text-xs text-muted-foreground">{COPY.record.directLabel}</p>
                 <p className="mt-1 font-mono text-lg font-bold tabular-nums text-foreground">
-                  {formatMoneyFromZar(directEstimate.total, currency, fx)}
+                  {directEstimate
+                    ? formatMoneyFromZar(directEstimate.total, currency, fx)
+                    : COPY.record.noBenchmarkYet}
                 </p>
-                <p className="mt-1 text-xs text-muted-foreground">{COPY.record.directNote}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {bestDirectOffer ? bestDirectOffer.store : COPY.record.directNote}
+                </p>
               </div>
 
               <div className="rounded-md border border-primary/40 bg-accent p-4">
                 <p className="text-xs text-accent-foreground">{COPY.record.forwarderLabel}</p>
                 <p className="mt-1 font-mono text-lg font-bold tabular-nums text-primary">
-                  {formatMoneyFromZar(fwdEstimate.total, currency, fx)}
+                  {fwdEstimate
+                    ? formatMoneyFromZar(fwdEstimate.total, currency, fx)
+                    : COPY.record.noBenchmarkYet}
                 </p>
                 <p className="mt-1 text-xs text-accent-foreground">{COPY.record.forwarderNote}</p>
               </div>
@@ -150,9 +195,13 @@ export const RecordPage: React.FC = () => {
               <div className="rounded-md border border-trust/40 bg-trust/10 p-4">
                 <p className="text-xs text-trust">{COPY.record.localLabel}</p>
                 <p className="mt-1 font-mono text-lg font-bold tabular-nums text-foreground">
-                  {formatMoneyFromZar(localEstimate.total, currency, fx)}
+                  {localEstimate
+                    ? formatMoneyFromZar(localEstimate.total, currency, fx)
+                    : COPY.record.noBenchmarkYet}
                 </p>
-                <p className="mt-1 text-xs text-muted-foreground">{COPY.record.localNote}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {bestLocalOffer ? bestLocalOffer.store : COPY.record.localNote}
+                </p>
               </div>
             </div>
           </section>
@@ -175,26 +224,29 @@ export const RecordPage: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {listings.map((item) => (
-                      <tr key={item.id}>
-                        <td className="py-3 pr-4 font-medium text-foreground">{item.store}</td>
-                        <td className="py-3 pr-4 font-mono text-xs text-muted-foreground">
-                          {item.condition_goldmine ?? COPY.record.unlistedGrade}
-                        </td>
-                        <td className="py-3 pr-4 text-right font-mono font-semibold tabular-nums text-primary">
-                          {formatMoneyFromZar(item.landed.total, currency, fx)}
-                        </td>
-                        <td className="py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setReceiptListing(item)}
-                            className="min-h-[44px] text-xs font-semibold text-primary hover:underline cursor-pointer"
-                          >
-                            {COPY.results.viewBreakdown}
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    {listings.map((item) => {
+                      const live = computeListingTotal(item);
+                      return (
+                        <tr key={item.id}>
+                          <td className="py-3 pr-4 font-medium text-foreground">{item.store}</td>
+                          <td className="py-3 pr-4 font-mono text-xs text-muted-foreground">
+                            {item.condition_goldmine ?? COPY.record.unlistedGrade}
+                          </td>
+                          <td className="py-3 pr-4 text-right font-mono font-semibold tabular-nums text-primary">
+                            {formatMoneyFromZar(live.total, currency, fx)}
+                          </td>
+                          <td className="py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => setReceiptListing(item)}
+                              className="min-h-[44px] text-xs font-semibold text-primary hover:underline cursor-pointer"
+                            >
+                              {COPY.results.viewBreakdown}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

@@ -19,7 +19,7 @@ export interface MatchAssessment {
 }
 
 const NON_VINYL_PATTERN =
-  /\b(cd|cdr|cd-r|compact disc|mp3|flac|wav|digital|download|cassette|tape|mc|dvd|blu-ray|sacd)\b/i;
+  /\b(cd player|cd|cdr|cd-r|compact disc|mp3|flac|wav|digital|download|cassette|tape|mc|dvd|blu-ray|sacd|slipmat|t-shirt|tshirt|poster|merch|turntable|stylus|cartridge|needle)\b/i;
 const VINYL_PATTERN =
   /\b(vinyl|lp|2xlp|3xlp|12"|12 inch|7"|7 inch|10"|record|wax|gatefold|pressing)\b/i;
 
@@ -85,7 +85,8 @@ export function assessListingMatch(
     return { score: 100, accepted: true, excludedReason: null };
   }
 
-  const targetFull = `${fp.artist} ${fp.title}`.trim();
+  const targetArtist = fp.artist && fp.artist !== 'Unknown Artist' ? fp.artist : '';
+  const targetFull = `${targetArtist} ${fp.title}`.trim();
   const candFull = `${candidate.artist ?? ''} ${candidate.title}`.trim();
   const sim = fuzzyTitleArtistScore(targetFull, candFull);
 

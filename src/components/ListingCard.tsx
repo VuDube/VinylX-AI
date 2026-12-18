@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Disc3, ExternalLink } from 'lucide-react';
-import { normalizeGrade } from '../../shared/grades';
-import type { ListingData } from '../../shared/types';
+import { landedCost } from '../../shared/landed-cost';
+import type { GoldmineGrade, ListingData } from '../../shared/types';
+import { CLIENT_TAX_DEFAULTS } from '../config';
 import { COPY } from '../copy';
 import { formatMoneyFromZar } from '../lib/fx-display';
 import { useAppStore } from '../lib/store';
@@ -21,13 +22,42 @@ const COUNTRY_LABELS: Record<string, string> = {
   AU: 'Australia',
 };
 
+const GRADE_DISPLAY_LABELS: Record<GoldmineGrade, string> = {
+  M: 'Mint (Sealed)',
+  NM: 'Like New',
+  'VG+': 'Excellent',
+  VG: 'Very Good',
+  'G+': 'Good Plus',
+  G: 'Good',
+  F: 'Fair',
+  P: 'Poor',
+};
+
 export const ListingCard: React.FC<ListingCardProps> = ({ listing, onViewBreakdown }) => {
   const currency = useAppStore((s) => s.currency);
   const fx = useAppStore((s) => s.fx);
+  const includeVat = useAppStore((s) => s.includeVat);
+  const conservativeDuty = useAppStore((s) => s.conservativeDuty);
+  const clearanceFeeZar = useAppStore((s) => s.clearanceFeeZar);
   const [imgFailed, setImgFailed] = useState(false);
 
-  const gradeInfo = normalizeGrade(listing.condition_raw, listing.title);
-  const taxEstimate = listing.landed.duty + listing.landed.import_vat + listing.landed.clearance;
+  const isLocal = listing.ships_to === 'local';
+  const liveCalc = landedCost({
+    itemZar: listing.price_zar,
+    shipZar: listing.shipping_zar ?? 0,
+    dutyRate: conservativeDuty
+      ? CLIENT_TAX_DEFAULTS.conservativeDutyRate
+      : CLIENT_TAX_DEFAULTS.vinylDutyRate,
+    uplift: CLIENT_TAX_DEFAULTS.upliftRate,
+    vat: includeVat ? CLIENT_TAX_DEFAULTS.vatRate : 0,
+    clearance: isLocal ? 0 : clearanceFeeZar,
+    local: isLocal,
+  });
+
+  const gradeDisplay = listing.condition_goldmine
+    ? GRADE_DISPLAY_LABELS[listing.condition_goldmine]
+    : 'Ask seller about condition';
+  const taxEstimate = liveCalc.duty + liveCalc.importVat + liveCalc.clearance;
 
   const shippingLabel =
     listing.ships_to === 'local'
@@ -92,20 +122,20 @@ export const ListingCard: React.FC<ListingCardProps> = ({ listing, onViewBreakdo
         </h3>
 
         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          <span>{gradeInfo.display}</span>
+          <span>{gradeDisplay}</span>
           <span aria-hidden="true">·</span>
           <span className={`font-medium ${shippingColor}`}>{shippingLabel}</span>
         </div>
 
-        {gradeInfo.flags.length > 0 && (
-          <p className="mt-1.5 text-xs text-accent-foreground">{gradeInfo.flags[0]}</p>
+        {listing.grade_flags.length > 0 && (
+          <p className="mt-1.5 text-xs text-accent-foreground">{listing.grade_flags[0]}</p>
         )}
       </div>
 
       <div className="mt-4 border-t border-border pt-3">
         <div className="flex items-baseline justify-between gap-2">
           <span className="font-mono text-xl font-bold tabular-nums text-primary">
-            {formatMoneyFromZar(listing.landed.total, currency, fx)}
+            {formatMoneyFromZar(liveCalc.total, currency, fx)}
           </span>
           <span className="text-xs text-muted-foreground">{COPY.results.estToDoor}</span>
         </div>

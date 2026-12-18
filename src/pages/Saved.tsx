@@ -38,11 +38,11 @@ export const Saved: React.FC = () => {
       .toArray()
       .then(setAlerts)
       .catch(() => undefined);
-    syncPopularCatalogFromShard().then((entries) => {
+    syncPopularCatalogFromShard(fx.rates).then((entries) => {
       seedOfflineSearchIndex(entries);
       setOfflineResults(entries);
     });
-  }, []);
+  }, [fx.rates]);
 
   useEffect(() => {
     const q = offlineQuery.trim();

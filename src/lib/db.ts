@@ -77,9 +77,12 @@ interface ShardPopularItem {
   format?: string;
   discogs_id?: number;
   price?: number;
+  currency?: string;
 }
 
-export async function syncPopularCatalogFromShard(): Promise<OfflineCatalogEntry[]> {
+export async function syncPopularCatalogFromShard(
+  fxRates?: Record<string, number>,
+): Promise<OfflineCatalogEntry[]> {
   try {
     const existing = await db.popularCatalog.toArray();
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -95,16 +98,24 @@ export async function syncPopularCatalogFromShard(): Promise<OfflineCatalogEntry
     const mapped: OfflineCatalogEntry[] = rows
       .filter((r) => Boolean(r.title))
       .slice(0, 200)
-      .map((r, idx) => ({
-        id: `shard-${r.discogs_id ?? idx}`,
-        artist: r.artist || 'Various Artists',
-        title: r.title!,
-        label: r.label || 'Independent',
-        catalog_no: r.catno || '',
-        year: r.year ?? 0,
-        format: r.format || 'Vinyl',
-        estZar: typeof r.price === 'number' && r.price > 0 ? Math.round(r.price * 17.7) : 0,
-      }));
+      .map((r, idx) => {
+        const cur = (r.currency ?? 'USD').toUpperCase();
+        const rate = cur === 'ZAR' ? 1 : fxRates?.[cur];
+        const estZar =
+          typeof r.price === 'number' && r.price > 0 && typeof rate === 'number' && rate > 0
+            ? Math.round(r.price * rate)
+            : 0;
+        return {
+          id: `shard-${r.discogs_id ?? idx}`,
+          artist: r.artist || 'Various Artists',
+          title: r.title!,
+          label: r.label || 'Independent',
+          catalog_no: r.catno || '',
+          year: r.year ?? 0,
+          format: r.format || 'Vinyl',
+          estZar,
+        };
+      });
 
     if (mapped.length > 0) {
       await db.popularCatalog.bulkPut(mapped);

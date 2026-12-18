@@ -40,10 +40,14 @@ export default function App() {
   const [voiceEnabled, setVoiceEnabled] = useState(false);
 
   useEffect(() => {
-    void syncPopularCatalogFromShard();
     fetchLatestFx()
-      .then(setFx)
-      .catch(() => undefined);
+      .then((latest) => {
+        setFx(latest);
+        void syncPopularCatalogFromShard(latest.rates);
+      })
+      .catch(() => {
+        void syncPopularCatalogFromShard();
+      });
     fetchCapabilities()
       .then((caps) => setVoiceEnabled(Boolean(caps.voice)))
       .catch(() => undefined);
@@ -51,25 +55,16 @@ export default function App() {
 
   const runSearch = useCallback(
     async (params: { kind: 'text' | 'barcode'; value: string }) => {
-      setSearching(true);
-      try {
-        const token = await resolveTurnstileToken('identify');
-        const idRes = await identifyRecord({
-          kind: params.kind,
-          ...(params.kind === 'barcode' ? { barcode: params.value } : { text: params.value }),
-          turnstile_token: token,
-        });
-        const nextUrl = new URLSearchParams();
-        if (idRes.fingerprintKey) nextUrl.set('fp', idRes.fingerprintKey);
-        nextUrl.set('q', params.value);
-        navigate(`/search?${nextUrl.toString()}`);
-      } catch (err) {
-        pushToast(err instanceof Error ? err.message : COPY.results.busyCopy, 'error');
-      } finally {
-        setSearching(false);
+      const trimmed = params.value.trim();
+      if (!trimmed) return;
+      const nextUrl = new URLSearchParams();
+      if (params.kind === 'barcode') {
+        nextUrl.set('barcode', trimmed);
       }
+      nextUrl.set('q', trimmed);
+      navigate(`/search?${nextUrl.toString()}`);
     },
-    [navigate, pushToast],
+    [navigate],
   );
 
   const runVoiceSearch = useCallback(

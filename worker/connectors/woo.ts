@@ -19,6 +19,19 @@ interface WooProduct {
   sku?: string;
 }
 
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&#8211;|&ndash;/g, '–')
+    .replace(/&#8212;|&mdash;/g, '—')
+    .replace(/&#8216;|&lsquo;/g, '‘')
+    .replace(/&#8217;|&rsquo;/g, '’')
+    .replace(/&#8220;|&ldquo;/g, '“')
+    .replace(/&#8221;|&rdquo;/g, '”')
+    .replace(/&#038;|&amp;/g, '&')
+    .replace(/&#039;|&apos;/g, "'")
+    .replace(/&quot;/g, '"');
+}
+
 export async function probeWooStore(
   store: StoreConfigItem,
   fp: FingerprintData,
@@ -46,7 +59,7 @@ export async function probeWooStore(
     clearTimeout(timer);
 
     if (res.status === 403 || res.status === 429 || res.status === 404) {
-      await markStoreBlocked(env, store.id);
+      await markStoreBlocked(env, store.id, budget);
       return {
         storeId: store.id,
         status: 'blocked',
@@ -73,17 +86,18 @@ export async function probeWooStore(
       const minor = p.prices?.currency_minor_unit ?? 2;
       const rawPrice = Number(p.prices?.price ?? 0) / 10 ** minor;
       if (!(rawPrice > 0)) continue;
-      const format = (p.categories ?? []).map((c) => c.name ?? '').join(' ') || 'Vinyl';
+      const format = (p.categories ?? []).map((c) => decodeHtmlEntities(c.name ?? '')).join(' ') || 'Vinyl';
+      const cleanTitle = decodeHtmlEntities(p.name);
 
       const assessed = buildListingFromCandidate(store, fp, fx, {
         id: String(p.id),
-        title: p.name,
+        title: cleanTitle,
         url: p.permalink,
         price: rawPrice,
         currency: p.prices?.currency_code ?? store.default_currency,
         inStock: p.is_in_stock ?? true,
         format,
-        conditionRaw: 'New',
+        conditionRaw: null,
         image: null,
         catalogNo: p.sku ?? null,
       });

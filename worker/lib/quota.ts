@@ -75,9 +75,15 @@ export class QuotaGovernor {
   private pendingKvBatch = 0;
   private pendingNeuronBatch = 0;
 
-  async canWriteKv(kv: KVNamespaceLike, mandatory = false, day = utcDayKey()): Promise<boolean> {
+  async canWriteKv(
+    kv: KVNamespaceLike,
+    mandatory = false,
+    day = utcDayKey(),
+    budget?: RequestBudget,
+  ): Promise<boolean> {
     if (this.isolateKvWrites >= KV_DAILY_WRITE_CAP) return false;
     if (!mandatory && this.isolateKvWrites >= KV_SOFT_OPTIONAL_CAP) return false;
+    if (budget && !consumeSubrequest(budget)) return false;
 
     const stored = await kv.get<number>(`budget:${day}`, 'json');
     const total = Math.max(this.isolateKvWrites, typeof stored === 'number' ? stored : 0);
@@ -90,11 +96,12 @@ export class QuotaGovernor {
     kv: KVNamespaceLike,
     key: string,
     value: string,
-    options: { expirationTtl?: number; mandatory?: boolean; day?: string } = {},
+    options: { expirationTtl?: number; mandatory?: boolean; day?: string; budget?: RequestBudget } = {},
   ): Promise<boolean> {
     const day = options.day ?? utcDayKey();
-    const allowed = await this.canWriteKv(kv, options.mandatory ?? false, day);
+    const allowed = await this.canWriteKv(kv, options.mandatory ?? false, day, options.budget);
     if (!allowed) return false;
+    if (options.budget && !consumeSubrequest(options.budget)) return false;
 
     await kv.put(
       key,
@@ -106,11 +113,18 @@ export class QuotaGovernor {
 
     // Batch counter persistence every 10 writes to keep overhead <= 100 writes/day (§9.5)
     if (this.pendingKvBatch >= 10 && this.isolateKvWrites < KV_DAILY_WRITE_CAP) {
+      if (options.budget && !canContinueOptional(options.budget)) {
+        return true;
+      }
+      if (options.budget && !consumeSubrequest(options.budget, 2)) {
+        return true;
+      }
+      const batchSize = this.pendingKvBatch;
       this.pendingKvBatch = 0;
       const stored = (await kv.get<number>(`budget:${day}`, 'json')) ?? 0;
-      const next = Math.max(stored + 10, this.isolateKvWrites);
+      const next = Math.max(stored + batchSize, this.isolateKvWrites) + 1;
       await kv.put(`budget:${day}`, String(next), { expirationTtl: 172800 });
-      this.isolateKvWrites = next + 1;
+      this.isolateKvWrites = next;
     }
     return true;
   }
@@ -119,24 +133,33 @@ export class QuotaGovernor {
     kv: KVNamespaceLike,
     estimatedNeurons: number,
     day = utcDayKey(),
+    budget?: RequestBudget,
   ): Promise<boolean> {
     if (this.isolateNeurons + estimatedNeurons >= AI_SOFT_NEURON_CAP) return false;
+    if (budget && !consumeSubrequest(budget)) return false;
     const stored = (await kv.get<number>(`budget:${day}:neurons`, 'json')) ?? 0;
     const current = Math.max(this.isolateNeurons, stored);
     return current + estimatedNeurons < AI_SOFT_NEURON_CAP;
   }
 
-  async recordNeurons(kv: KVNamespaceLike, neurons: number, day = utcDayKey()): Promise<void> {
+  async recordNeurons(
+    kv: KVNamespaceLike,
+    neurons: number,
+    day = utcDayKey(),
+    budget?: RequestBudget,
+  ): Promise<void> {
     this.isolateNeurons += neurons;
     this.pendingNeuronBatch += 1;
     if (this.pendingNeuronBatch >= 10) {
       const delta = this.isolateNeurons;
-      this.pendingNeuronBatch = 0;
-      const allowed = await this.canWriteKv(kv, false, day);
-      if (allowed) {
+      const allowed = await this.canWriteKv(kv, false, day, budget);
+      if (allowed && (!budget || consumeSubrequest(budget))) {
+        this.pendingNeuronBatch = 0;
         await kv.put(`budget:${day}:neurons`, String(Math.round(delta * 100) / 100), {
           expirationTtl: 172800,
         });
+        this.isolateKvWrites += 1;
+        this.pendingKvBatch += 1;
       }
     }
   }
@@ -145,26 +168,37 @@ export class QuotaGovernor {
     kv: KVNamespaceLike,
     ipHash: string,
     day = utcDayKey(),
+    budget?: RequestBudget,
   ): Promise<boolean> {
+    if (budget && !consumeSubrequest(budget)) return false;
     const globalCount = (await kv.get<number>(`budget:${day}:scans`, 'json')) ?? 0;
     if (globalCount >= DEEP_SCAN_DAILY_GLOBAL_CAP) return false;
+    if (budget && !consumeSubrequest(budget)) return false;
     const ipCount = (await kv.get<number>(`budget:${day}:scanip:${ipHash}`, 'json')) ?? 0;
     if (ipCount >= DEEP_SCAN_DAILY_IP_CAP) return false;
     return true;
   }
 
-  async recordDeepScan(kv: KVNamespaceLike, ipHash: string, day = utcDayKey()): Promise<void> {
+  async recordDeepScan(
+    kv: KVNamespaceLike,
+    ipHash: string,
+    day = utcDayKey(),
+    budget?: RequestBudget,
+  ): Promise<void> {
+    if (budget && !consumeSubrequest(budget, 2)) return;
     const globalCount = ((await kv.get<number>(`budget:${day}:scans`, 'json')) ?? 0) + 1;
     const ipCount = ((await kv.get<number>(`budget:${day}:scanip:${ipHash}`, 'json')) ?? 0) + 1;
     await this.putKv(kv, `budget:${day}:scans`, String(globalCount), {
       expirationTtl: 86400,
       mandatory: true,
       day,
+      ...(budget ? { budget } : {}),
     });
     await this.putKv(kv, `budget:${day}:scanip:${ipHash}`, String(ipCount), {
       expirationTtl: 86400,
       mandatory: true,
       day,
+      ...(budget ? { budget } : {}),
     });
   }
 

@@ -26,7 +26,7 @@
   },
   "vars": {
     "AI_GATEWAY_ID": "vinylx",
-    "GH_OWNER": "<github-owner>",
+    "GH_OWNER": "VuDube",
     "GH_REPO": "vinylx-ai",
     "DISPLAY_CURRENCY_DEFAULT": "ZAR"
   }

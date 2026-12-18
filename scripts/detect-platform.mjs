@@ -19,6 +19,8 @@ export async function detectStorePlatform(store) {
     return { platform: 'linkout', status: 'blocked', robots_checked_at: robots.checkedAt };
   }
 
+  let sawHardBlock = false;
+
   try {
     const shopifyUrl = new URL('/products.json?limit=1', store.base_url).toString();
     const res = await fetch(shopifyUrl, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(6000) });
@@ -29,7 +31,7 @@ export async function detectStorePlatform(store) {
       }
     }
     if (res.status === 403 || res.status === 429) {
-      return { platform: 'linkout', status: 'blocked', robots_checked_at: robots.checkedAt };
+      sawHardBlock = true;
     }
   } catch {
     // Fall through to Woo check
@@ -45,11 +47,15 @@ export async function detectStorePlatform(store) {
       }
     }
     if (res.status === 403 || res.status === 429) {
-      return { platform: 'linkout', status: 'blocked', robots_checked_at: robots.checkedAt };
+      sawHardBlock = true;
     }
   } catch {
     // Fall through to linkout
   }
 
-  return { platform: 'linkout', status: 'blocked', robots_checked_at: robots.checkedAt };
+  return {
+    platform: 'linkout',
+    status: sawHardBlock ? 'blocked' : 'ok',
+    robots_checked_at: robots.checkedAt,
+  };
 }

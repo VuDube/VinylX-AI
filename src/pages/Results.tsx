@@ -1,5 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertCircle, RotateCcw } from 'lucide-react';
 import { useOutletContext, useSearchParams } from 'react-router';
+import { DEMO_FIXTURE_EAN } from '../../shared/ean';
 import { meetsGradeFloor } from '../../shared/grades';
 import type { FingerprintData, ListingData, SseEvent } from '../../shared/types';
 import { AlertModal } from '../components/AlertModal';
@@ -12,7 +14,7 @@ import { ListingCard } from '../components/ListingCard';
 import { ReceiptSheet } from '../components/ReceiptSheet';
 import { ListingSkeletonGrid } from '../components/Skeletons';
 import { COPY } from '../copy';
-import { pollScanJob, streamSearchEvents } from '../lib/api';
+import { ApiError, identifyRecord, pollScanJob, streamSearchEvents } from '../lib/api';
 import { db } from '../lib/db';
 import { useAppStore, type ConditionFloor } from '../lib/store';
 import type { AppShellContext } from './Home';
@@ -28,30 +30,52 @@ const GRADE_SCORE: Record<string, number> = {
   P: 1,
 };
 
+const MAX_SCAN_POLL_MS = 120_000;
+
+interface SearchRunState {
+  key: string;
+  loading: boolean;
+  errorMessage: string | null;
+  progressText: string;
+  listings: ListingData[];
+  excluded: Array<{ listing: ListingData; reason: string }>;
+  deepScanJobId: string | null;
+}
+
 export const Results: React.FC = () => {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { openGrades } = useOutletContext<AppShellContext>();
 
   const fpKey = searchParams.get('fp') ?? '';
   const queryParam = searchParams.get('q') ?? '';
+  const barcodeParam = searchParams.get('barcode') ?? '';
 
   const currency = useAppStore((s) => s.currency);
   const fx = useAppStore((s) => s.fx);
+  const conditionFloor = useAppStore((s) => s.conditionFloor);
   const activeFingerprint = useAppStore((s) => s.activeFingerprint);
   const setActiveResults = useAppStore((s) => s.setActiveResults);
   const setPreviewTrack = useAppStore((s) => s.setPreviewTrack);
   const pushToast = useAppStore((s) => s.pushToast);
 
+  const hasSearch = Boolean(fpKey || queryParam || barcodeParam);
+  const [retryNonce, setRetryNonce] = useState(0);
+  const runKey = `${fpKey}|${queryParam}|${barcodeParam}|${retryNonce}`;
+
   const [fingerprint, setFingerprint] = useState<FingerprintData | null>(activeFingerprint);
-  const [listings, setListings] = useState<ListingData[]>([]);
-  const [excluded, setExcluded] = useState<Array<{ listing: ListingData; reason: string }>>([]);
-  const hasSearch = Boolean(fpKey || queryParam);
-  const [loading, setLoading] = useState(hasSearch);
-  const [progressText, setProgressText] = useState('');
-  const [deepScanJobId, setDeepScanJobId] = useState<string | null>(null);
+  const [resolvedFpKey, setResolvedFpKey] = useState(fpKey);
+  const [runState, setRunState] = useState<SearchRunState>({
+    key: hasSearch ? runKey : '',
+    loading: hasSearch,
+    errorMessage: null,
+    progressText: hasSearch ? COPY.results.checkingLive : '',
+    listings: [],
+    excluded: [],
+    deepScanJobId: null,
+  });
   const [showHidden, setShowHidden] = useState(false);
 
-  const [gradeFilter, setGradeFilter] = useState<ConditionFloor>('ANY');
+  const [gradeFilter, setGradeFilter] = useState<ConditionFloor>(conditionFloor);
   const [shipsOnly, setShipsOnly] = useState(false);
   const [inStockOnly, setInStockOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortMode>('total');
@@ -59,96 +83,260 @@ export const Results: React.FC = () => {
   const [receiptListing, setReceiptListing] = useState<ListingData | null>(null);
   const [forwarderListing, setForwarderListing] = useState<ListingData | null>(null);
   const [alertOpen, setAlertOpen] = useState(false);
-  const [isSaved, setIsSaved] = useState(false);
+  const [savedCrateId, setSavedCrateId] = useState<string | null>(null);
+
+  const prevFloorRef = useRef(conditionFloor);
+  useEffect(() => {
+    if (prevFloorRef.current !== conditionFloor) {
+      prevFloorRef.current = conditionFloor;
+      setGradeFilter(conditionFloor);
+    }
+  }, [conditionFloor]);
+
+  const activeCrateId =
+    resolvedFpKey || fpKey || (fingerprint ? `${fingerprint.artist}-${fingerprint.title}` : '');
+  const isSaved = Boolean(activeCrateId && savedCrateId === activeCrateId);
+
+  // Hydrate saved state from IndexedDB whenever active fingerprint/key changes
+  useEffect(() => {
+    if (!activeCrateId) return;
+    let cancelled = false;
+    db.savedCrates
+      .get(activeCrateId)
+      .then((row) => {
+        if (!cancelled) {
+          setSavedCrateId(row ? activeCrateId : null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setSavedCrateId(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCrateId]);
 
   useEffect(() => {
     if (!hasSearch) return;
 
     const controller = new AbortController();
     const collected: ListingData[] = [];
+    const collectedExcluded: Array<{ listing: ListingData; reason: string }> = [];
     let resolvedFp: FingerprintData | null = null;
+    let activeFpKey = fpKey;
+    const currentKey = runKey;
 
-    const timerId = window.setTimeout(() => {
-      setLoading(true);
-      setListings([]);
-      setExcluded([]);
-      setDeepScanJobId(null);
-      setProgressText(COPY.results.checkingLive);
-    }, 0);
+    const runPipeline = async () => {
+      if (!activeFpKey && (queryParam || barcodeParam)) {
+        const isBarcode = Boolean(barcodeParam);
+        const idRes = await identifyRecord(
+          {
+            kind: isBarcode ? 'barcode' : 'text',
+            ...(isBarcode ? { barcode: barcodeParam } : { text: queryParam }),
+          },
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
 
-    streamSearchEvents(
-      { ...(fpKey ? { fpKey } : {}), ...(queryParam ? { query: queryParam } : {}) },
-      (evt: SseEvent) => {
-        if (evt.type === 'fingerprint') {
-          resolvedFp = evt.fingerprint;
-          setFingerprint(evt.fingerprint);
-        } else if (evt.type === 'listing') {
-          collected.push(evt.listing);
-          setListings([...collected]);
-        } else if (evt.type === 'excluded') {
-          setExcluded((prev) => [...prev, { listing: evt.listing, reason: evt.reason }]);
-        } else if (evt.type === 'progress') {
-          setProgressText(evt.message);
-          if (evt.scanJobId) setDeepScanJobId(evt.scanJobId);
-        } else if (evt.type === 'done') {
-          if (evt.scanJobId) setDeepScanJobId(evt.scanJobId);
-          setLoading(false);
-          if (resolvedFp) {
-            setActiveResults(resolvedFp, collected);
-            const lowest = collected.length
-              ? Math.min(...collected.map((l) => l.landed.total))
-              : null;
-            db.recentChecks
-              .put({
-                id: fpKey || `${resolvedFp.artist}-${resolvedFp.title}`,
-                query: queryParam || `${resolvedFp.artist} ${resolvedFp.title}`,
-                artist: resolvedFp.artist,
-                title: resolvedFp.title,
-                cover_url: resolvedFp.cover_url ?? null,
-                lowestZar: lowest,
-                checkedAt: new Date().toISOString(),
-                fingerprint: resolvedFp,
-              })
-              .catch(() => undefined);
-          }
-        } else if (evt.type === 'error') {
-          setProgressText(evt.message);
-          setLoading(false);
+        activeFpKey = idRes.fingerprintKey;
+        resolvedFp = idRes.fingerprint;
+        setResolvedFpKey(activeFpKey);
+        setFingerprint(idRes.fingerprint);
+
+        const nextParams = new URLSearchParams(searchParams);
+        nextParams.set('fp', activeFpKey);
+        if (!nextParams.get('q')) {
+          nextParams.set('q', queryParam || barcodeParam);
         }
-      },
-      controller.signal,
-    ).catch((err) => {
-      if ((err as Error).name !== 'AbortError') {
-        setProgressText(COPY.results.busyCopy);
-        setLoading(false);
+        setSearchParams(nextParams, { replace: true });
       }
+
+      await streamSearchEvents(
+        {
+          ...(activeFpKey ? { fpKey: activeFpKey } : {}),
+          ...(queryParam || barcodeParam ? { query: queryParam || barcodeParam } : {}),
+        },
+        (evt: SseEvent) => {
+          if (controller.signal.aborted) return;
+          if (evt.type === 'fingerprint') {
+            resolvedFp = evt.fingerprint;
+            setFingerprint(evt.fingerprint);
+          } else if (evt.type === 'listing') {
+            collected.push(evt.listing);
+            setRunState((prev) => ({
+              ...(prev.key === currentKey ? prev : {
+                key: currentKey,
+                loading: true,
+                errorMessage: null,
+                progressText: COPY.results.checkingLive,
+                listings: [],
+                excluded: [],
+                deepScanJobId: null,
+              }),
+              listings: [...collected],
+            }));
+          } else if (evt.type === 'excluded') {
+            collectedExcluded.push({ listing: evt.listing, reason: evt.reason });
+            setRunState((prev) => ({
+              ...(prev.key === currentKey ? prev : {
+                key: currentKey,
+                loading: true,
+                errorMessage: null,
+                progressText: COPY.results.checkingLive,
+                listings: [...collected],
+                excluded: [],
+                deepScanJobId: null,
+              }),
+              excluded: [...collectedExcluded],
+            }));
+          } else if (evt.type === 'progress') {
+            setRunState((prev) => ({
+              ...(prev.key === currentKey ? prev : {
+                key: currentKey,
+                loading: true,
+                errorMessage: null,
+                progressText: evt.message,
+                listings: [...collected],
+                excluded: [...collectedExcluded],
+                deepScanJobId: null,
+              }),
+              progressText: evt.message,
+              deepScanJobId: evt.scanJobId ?? prev.deepScanJobId,
+            }));
+          } else if (evt.type === 'done') {
+            setRunState({
+              key: currentKey,
+              loading: false,
+              errorMessage: null,
+              progressText: '',
+              listings: [...collected],
+              excluded: [...collectedExcluded],
+              deepScanJobId: evt.scanJobId ?? null,
+            });
+            if (resolvedFp) {
+              setActiveResults(resolvedFp, collected);
+              const lowest = collected.length
+                ? Math.min(...collected.map((l) => l.landed.total))
+                : null;
+              db.recentChecks
+                .put({
+                  id: activeFpKey || `${resolvedFp.artist}-${resolvedFp.title}`,
+                  query: queryParam || barcodeParam || `${resolvedFp.artist} ${resolvedFp.title}`,
+                  artist: resolvedFp.artist,
+                  title: resolvedFp.title,
+                  cover_url: resolvedFp.cover_url ?? null,
+                  lowestZar: lowest,
+                  checkedAt: new Date().toISOString(),
+                  fingerprint: resolvedFp,
+                })
+                .catch(() => undefined);
+            }
+          } else if (evt.type === 'error') {
+            setRunState({
+              key: currentKey,
+              loading: false,
+              errorMessage: evt.message || COPY.results.busyCopy,
+              progressText: evt.message,
+              listings: [...collected],
+              excluded: [...collectedExcluded],
+              deepScanJobId: null,
+            });
+          }
+        },
+        controller.signal,
+      );
+    };
+
+    runPipeline().catch((err) => {
+      if (controller.signal.aborted || (err as Error).name === 'AbortError') return;
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : COPY.results.busyCopy;
+      setRunState({
+        key: currentKey,
+        loading: false,
+        errorMessage: msg,
+        progressText: msg,
+        listings: [],
+        excluded: [],
+        deepScanJobId: null,
+      });
     });
 
     return () => {
-      if (timerId !== undefined) window.clearTimeout(timerId);
       controller.abort();
     };
-  }, [hasSearch, fpKey, queryParam, setActiveResults]);
+    // Intentionally omit searchParams/setSearchParams to avoid re-running on replace
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasSearch, fpKey, queryParam, barcodeParam, retryNonce, runKey, setActiveResults]);
+
+  const effective =
+    hasSearch && runState.key !== runKey
+      ? {
+          loading: true,
+          errorMessage: null as string | null,
+          progressText: COPY.results.checkingLive,
+          listings: [] as ListingData[],
+          excluded: [] as Array<{ listing: ListingData; reason: string }>,
+          deepScanJobId: null as string | null,
+        }
+      : {
+          loading: hasSearch ? runState.loading : false,
+          errorMessage: hasSearch ? runState.errorMessage : null,
+          progressText: hasSearch ? runState.progressText : '',
+          listings: hasSearch ? runState.listings : [],
+          excluded: hasSearch ? runState.excluded : [],
+          deepScanJobId: hasSearch ? runState.deepScanJobId : null,
+        };
 
   useEffect(() => {
-    if (!deepScanJobId) return;
+    const activeJobId = effective.deepScanJobId;
+    if (!activeJobId) return;
+    const startedAt = Date.now();
     const timer = window.setInterval(async () => {
+      if (Date.now() - startedAt > MAX_SCAN_POLL_MS) {
+        setRunState((prev) => ({ ...prev, deepScanJobId: null }));
+        window.clearInterval(timer);
+        return;
+      }
       try {
-        const res = await pollScanJob(deepScanJobId);
+        const res = await pollScanJob(activeJobId);
         if (res.status === 'complete' && Array.isArray(res.listings)) {
-          setListings((prev) => [...prev, ...(res.listings as ListingData[])]);
-          setDeepScanJobId(null);
+          const incoming = res.listings as ListingData[];
+          setRunState((prev) => {
+            const seen = new Set(prev.listings.map((item) => item.id || item.url));
+            const merged = [...prev.listings];
+            for (const item of incoming) {
+              const key = item.id || item.url;
+              if (!seen.has(key)) {
+                seen.add(key);
+                merged.push(item);
+              }
+            }
+            return { ...prev, listings: merged, deepScanJobId: null };
+          });
+          window.clearInterval(timer);
+        } else if (res.status === 'not_found' || res.status === 'error' || res.status === 'failed') {
+          setRunState((prev) => ({ ...prev, deepScanJobId: null }));
           window.clearInterval(timer);
         }
       } catch {
-        // Keep polling on >=5s cadence
+        setRunState((prev) => ({ ...prev, deepScanJobId: null }));
+        window.clearInterval(timer);
       }
     }, 5500);
     return () => window.clearInterval(timer);
-  }, [deepScanJobId]);
+  }, [effective.deepScanJobId]);
+
+  const handleRetry = useCallback(() => {
+    setRetryNonce((n) => n + 1);
+  }, []);
 
   const filtered = useMemo(() => {
-    const out = listings.filter((item) => {
+    const out = effective.listings.filter((item) => {
       if (!meetsGradeFloor(item.condition_goldmine, gradeFilter)) return false;
       if (shipsOnly && (item.ships_to === 'blocked' || item.ships_to === 'unknown')) return false;
       if (inStockOnly && !item.in_stock) return false;
@@ -171,17 +359,20 @@ export const Results: React.FC = () => {
       return a.landed.total - b.landed.total;
     });
     return out;
-  }, [listings, gradeFilter, shipsOnly, inStockOnly, sortBy]);
+  }, [effective.listings, gradeFilter, shipsOnly, inStockOnly, sortBy]);
 
   const handleToggleSave = async () => {
     if (!fingerprint) return;
-    const id = fpKey || `${fingerprint.artist}-${fingerprint.title}`;
+    const id = activeCrateId;
+    if (!id) return;
     if (isSaved) {
       await db.savedCrates.delete(id);
-      setIsSaved(false);
+      setSavedCrateId(null);
       pushToast(COPY.results.removedToast, 'gold');
     } else {
-      const lowest = listings.length ? Math.min(...listings.map((l) => l.landed.total)) : null;
+      const lowest = effective.listings.length
+        ? Math.min(...effective.listings.map((l) => l.landed.total))
+        : null;
       await db.savedCrates.put({
         id,
         artist: fingerprint.artist,
@@ -193,21 +384,24 @@ export const Results: React.FC = () => {
         cover_url: fingerprint.cover_url ?? null,
         targetZar: lowest ? Math.round(lowest) : 1500,
         lowestSeenZar: lowest,
-        availableNow: listings.some((l) => l.in_stock),
+        availableNow: effective.listings.some((l) => l.in_stock),
         savedAt: new Date().toISOString(),
         fingerprint,
       });
-      setIsSaved(true);
+      setSavedCrateId(id);
       pushToast(COPY.results.savedToast, 'trust');
     }
   };
+
+  const isDemoBarcode =
+    fingerprint?.barcode_ean === DEMO_FIXTURE_EAN || barcodeParam === DEMO_FIXTURE_EAN;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
       {fingerprint && (
         <FingerprintHeader
           fingerprint={fingerprint}
-          fpKey={fpKey}
+          fpKey={resolvedFpKey || fpKey}
           currency={currency}
           fx={fx}
           isSaved={isSaved}
@@ -225,6 +419,12 @@ export const Results: React.FC = () => {
         />
       )}
 
+      {isDemoBarcode && (
+        <div className="mt-4 rounded-lg border border-border bg-secondary px-4 py-2.5 text-xs text-muted-foreground">
+          {COPY.scanner.demoFixtureLabel}
+        </div>
+      )}
+
       <FilterBar
         gradeFilter={gradeFilter}
         shipsOnly={shipsOnly}
@@ -237,16 +437,37 @@ export const Results: React.FC = () => {
         onOpenGrades={openGrades}
       />
 
-      {loading && (
+      {effective.loading && (
         <div className="mt-6">
           <p className="mb-4 text-xs text-muted-foreground" aria-live="polite">
-            {progressText}
+            {effective.progressText}
           </p>
           <ListingSkeletonGrid count={6} />
         </div>
       )}
 
-      {!loading && filtered.length > 0 && (
+      {!effective.loading && effective.errorMessage && (
+        <div
+          role="alert"
+          className="mt-6 flex flex-col items-center justify-center rounded-xl border border-destructive/40 bg-card px-6 py-10 text-center"
+        >
+          <AlertCircle className="h-8 w-8 text-destructive" aria-hidden="true" />
+          <h2 className="mt-3 text-base font-semibold text-foreground">
+            {COPY.results.errorHeading}
+          </h2>
+          <p className="mt-1.5 max-w-md text-sm text-muted-foreground">{effective.errorMessage}</p>
+          <button
+            type="button"
+            onClick={handleRetry}
+            className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 cursor-pointer"
+          >
+            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            <span>{COPY.results.retrySearch}</span>
+          </button>
+        </div>
+      )}
+
+      {!effective.loading && !effective.errorMessage && filtered.length > 0 && (
         <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((item) => (
             <ListingCard key={item.id} listing={item} onViewBreakdown={setReceiptListing} />
@@ -254,7 +475,7 @@ export const Results: React.FC = () => {
         </div>
       )}
 
-      {!loading && filtered.length === 0 && (
+      {!effective.loading && !effective.errorMessage && filtered.length === 0 && (
         <div className="mt-6">
           <EmptyState
             onClearFilters={() => {
@@ -268,7 +489,7 @@ export const Results: React.FC = () => {
       )}
 
       <ExcludedListingsAccordion
-        excluded={excluded}
+        excluded={effective.excluded}
         open={showHidden}
         onToggle={() => setShowHidden((v) => !v)}
       />

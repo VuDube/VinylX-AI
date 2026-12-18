@@ -82,16 +82,26 @@ export function deterministicHeuristicParse(text: string): FingerprintSchemaType
 
   let artist = 'Unknown Artist';
   let title = cleaned;
+  let confidence = isCdQuery ? 0.25 : catMatch ? 0.78 : 0.6;
   const dashSplit = cleaned.split(/\s+[-–—]\s+/);
   if (dashSplit.length >= 2 && dashSplit[0] && dashSplit[1]) {
     artist = dashSplit[0].trim();
     title = dashSplit.slice(1).join(' - ').trim();
   } else {
+    const hasDescriptorOnly =
+      /\b(japanese pressing|uk pressing|us pressing|original pressing|first pressing|reissue|promo)\b/i.test(
+        cleaned,
+      );
     const words = cleaned
-      .replace(/\b(2xlp|3xlp|lp|vinyl|japanese pressing|uk pressing)\b/gi, '')
+      .replace(/\b(2xlp|3xlp|lp|vinyl|180g|180\s*g)\b/gi, '')
       .replace(/\bon\s+[A-Za-z0-9\s&']+$/i, '')
+      .replace(/\s+/g, ' ')
       .trim();
     if (words) title = words;
+    if (hasDescriptorOnly && !catMatch && !barcodeMatch) {
+      // Lower confidence when the query is a descriptive phrase without an unambiguous album title
+      confidence = Math.min(confidence, 0.45);
+    }
   }
 
   return {
@@ -103,6 +113,6 @@ export function deterministicHeuristicParse(text: string): FingerprintSchemaType
     catalog_no: catMatch?.[1] ?? null,
     barcode_ean: barcodeMatch?.[1] ?? null,
     discogs_release_id: null,
-    confidence: isCdQuery ? 0.25 : catMatch ? 0.78 : 0.6,
+    confidence,
   };
 }

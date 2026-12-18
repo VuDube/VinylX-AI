@@ -8,6 +8,7 @@ const ALLOWED_HOST_PATTERNS = [
   /^(?:[a-z0-9-]+\.)+archive\.org$/,
   /^i\.discogs\.com$/,
   /^(?:[a-z0-9-]+\.)+mzstatic\.com$/,
+  /^cdn\.shopify\.com$/,
 ];
 
 const memoryBinaryCache = new Map<

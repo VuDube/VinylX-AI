@@ -69,6 +69,7 @@ describe('Connectors policy, SSRF allowlist, FX fallback, manifest & optional ad
     expect(isAllowedImageHost('ia800100.us.archive.org')).toBe(true);
     expect(isAllowedImageHost('i.discogs.com')).toBe(true);
     expect(isAllowedImageHost('is1-ssl.mzstatic.com')).toBe(true);
+    expect(isAllowedImageHost('cdn.shopify.com')).toBe(true);
     expect(isAllowedImageHost('localhost')).toBe(false);
     expect(isAllowedImageHost('169.254.169.254')).toBe(false);
     expect(isAllowedImageHost('127.0.0.1')).toBe(false);

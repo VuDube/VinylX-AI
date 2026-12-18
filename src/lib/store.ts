@@ -86,6 +86,7 @@ export const useAppStore = create<VinylStoreState>()(
         base: 'ZAR',
         date: '2026-12-17',
         source: 'ECB · Frankfurter',
+        stale: true,
         rates: {
           ZAR: 1,
           USD: 17.6791,

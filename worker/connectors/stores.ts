@@ -4,11 +4,11 @@ import type { Env } from '../env';
 import { runPooled } from '../lib/pool';
 import { canContinueOptional, type RequestBudget } from '../lib/quota';
 import { probeShopifyStore } from './shopify';
-import { isStoreBlocked, type StoreProbeOutcome } from './store-listing';
+import { getBlockedStoreSet, isStoreBlocked, type StoreProbeOutcome } from './store-listing';
 import { probeWooStore } from './woo';
 
 export const STORE_REGISTRY: StoreConfigItem[] = STORES_CONFIG;
-export { isStoreBlocked, markStoreBlocked } from './store-listing';
+export { getBlockedStoreSet, isStoreBlocked, markStoreBlocked } from './store-listing';
 
 export async function probeStore(
   store: StoreConfigItem,
@@ -16,8 +16,12 @@ export async function probeStore(
   fx: FxRatesData,
   env: Env,
   budget?: RequestBudget,
+  preloadedBlocked?: Set<string>,
 ): Promise<StoreProbeOutcome> {
-  if (store.status === 'blocked' || (await isStoreBlocked(env, store.id))) {
+  const blocked = preloadedBlocked
+    ? preloadedBlocked.has(store.id)
+    : await isStoreBlocked(env, store.id, budget);
+  if (store.status === 'blocked' || blocked) {
     return { storeId: store.id, status: 'blocked', listings: [], excluded: [] };
   }
   if (budget && !canContinueOptional(budget)) {
@@ -40,12 +44,16 @@ export async function fanOutLiveStores(
   env: Env,
   budget?: RequestBudget,
 ): Promise<{ listings: ListingData[]; excluded: Array<{ listing: ListingData; reason: string }> }> {
+  const blockedSet = await getBlockedStoreSet(env, budget);
   const candidates = STORE_REGISTRY.filter(
-    (s) => s.status !== 'blocked' && (s.platform === 'shopify' || s.platform === 'woo'),
+    (s) =>
+      s.status !== 'blocked' &&
+      !blockedSet.has(s.id) &&
+      (s.platform === 'shopify' || s.platform === 'woo'),
   ).slice(0, 30);
 
   const outcomes = await runPooled(candidates, 6, (store) =>
-    probeStore(store, fp, fx, env, budget),
+    probeStore(store, fp, fx, env, budget, blockedSet),
   );
 
   const listings: ListingData[] = [];

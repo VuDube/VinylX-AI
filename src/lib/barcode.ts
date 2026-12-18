@@ -57,8 +57,8 @@ async function decodeWithZxingBrowser(
   return null;
 }
 
-// C7: @zxing/browser pure-JS decoder is primary (zero external WASM fetch, strict-CSP safe);
-// native BarcodeDetector only as Android hardware fast-path.
+// C7: Uses @zxing/browser pure-JS decoder directly (zero external WASM fetch, strict-CSP safe);
+// native BarcodeDetector runs only as Android hardware fast-path.
 export async function decodeBarcodeFromVideoFrame(
   source: HTMLVideoElement | HTMLCanvasElement | ImageBitmap,
 ): Promise<BarcodeDecodeResult | null> {

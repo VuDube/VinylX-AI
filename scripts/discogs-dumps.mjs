@@ -8,9 +8,17 @@ import { bucketKey, writeBoundedShards } from './shard.mjs';
 const UA = 'VinylX-AI/1.0 (+https://github.com/vinylx-ai)';
 const EXCLUDE_FMT_RE = /\b(cd|cdr|cd-r|dvd|cassette|file|mp3|flac)\b/i;
 
+function normalizeCatnoKey(catno) {
+  return String(catno ?? '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+}
+
 export async function parseDiscogsXmlStream(xmlReadable, maxRecords = Infinity) {
   const parser = new SaxesParser({ xmlns: false });
   const buckets = new Map();
+  const barcodeBuckets = new Map();
+  const catnoBuckets = new Map();
   const popular = [];
 
   let inRelease = false;
@@ -97,6 +105,32 @@ export async function parseDiscogsXmlStream(xmlReadable, maxRecords = Infinity) 
         const b = bucketKey(artist, cur.title);
         if (!buckets.has(b)) buckets.set(b, []);
         buckets.get(b).push(rec);
+
+        if (cur.barcode) {
+          const eanBucket = cur.barcode.slice(-2);
+          if (!barcodeBuckets.has(eanBucket)) barcodeBuckets.set(eanBucket, []);
+          barcodeBuckets.get(eanBucket).push({
+            barcode: cur.barcode,
+            discogs_id: cur.discogs_id,
+            artist,
+            title: cur.title,
+            catno: cur.catno,
+          });
+        }
+
+        const catKey = normalizeCatnoKey(cur.catno);
+        if (catKey.length >= 3) {
+          const cBucket = bucketKey('', catKey);
+          if (!catnoBuckets.has(cBucket)) catnoBuckets.set(cBucket, []);
+          catnoBuckets.get(cBucket).push({
+            catno: catKey,
+            discogs_id: cur.discogs_id,
+            artist,
+            title: cur.title,
+            barcode: cur.barcode,
+          });
+        }
+
         if (popular.length < 5000 && cur.barcode) popular.push(rec);
         count += 1;
       }
@@ -110,7 +144,7 @@ export async function parseDiscogsXmlStream(xmlReadable, maxRecords = Infinity) 
     if (count >= maxRecords) break;
   }
   parser.close();
-  return { buckets, popular, count };
+  return { buckets, barcodeBuckets, catnoBuckets, popular, count };
 }
 
 async function discoverLatestReleasesUrl() {
@@ -125,19 +159,29 @@ async function discoverLatestReleasesUrl() {
 async function main() {
   const outDir = 'out/index';
   fs.mkdirSync(outDir, { recursive: true });
+  const maxRecordsRaw = Number(process.env.DISCOGS_MAX_RECORDS ?? 250_000);
+  const maxRecords = Number.isFinite(maxRecordsRaw) && maxRecordsRaw > 0 ? maxRecordsRaw : 250_000;
+
   const url = await discoverLatestReleasesUrl();
-  console.log(`Streaming Discogs CC0 releases dump from ${url}`);
+  console.log(`Streaming Discogs CC0 releases dump from ${url} (limit=${maxRecords})`);
   const res = await fetch(url, { headers: { 'User-Agent': UA } });
   if (!res.ok || !res.body) throw new Error(`Failed stream download: ${res.status}`);
 
   const gunzip = zlib.createGunzip();
   const nodeStream = Readable.fromWeb(res.body).pipe(gunzip);
-  const { buckets, popular, count } = await parseDiscogsXmlStream(nodeStream, 250_000);
+  const { buckets, barcodeBuckets, catnoBuckets, popular, count } = await parseDiscogsXmlStream(
+    nodeStream,
+    maxRecords,
+  );
 
-  const shardFiles = writeBoundedShards(buckets, outDir, 'releases');
+  const releaseFiles = writeBoundedShards(buckets, outDir, 'releases');
+  const barcodeFiles = writeBoundedShards(barcodeBuckets, outDir, 'barcode-map');
+  const catnoFiles = writeBoundedShards(catnoBuckets, outDir, 'catno-map');
   const popularPath = path.join(outDir, 'popular.json');
   fs.writeFileSync(popularPath, JSON.stringify(popular), 'utf8');
-  console.log(`Indexed ${count} vinyl releases across ${shardFiles.length} shards + popular.json`);
+  console.log(
+    `Indexed ${count} vinyl releases across ${releaseFiles.length} release shards, ${barcodeFiles.length} barcode-map shards, ${catnoFiles.length} catno-map shards + popular.json`,
+  );
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

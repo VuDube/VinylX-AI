@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
 import { detectStorePlatform } from './detect-platform.mjs';
-import { normalizeShopifyProduct, normalizeWooProduct } from './normalize.mjs';
+import { normalizeShopifyProduct, normalizeWooProduct, toShardRecord } from './normalize.mjs';
+import { bucketKey } from './shard.mjs';
 
 const UA = 'VinylX-AI/1.0 (+https://github.com/vinylx-ai)';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -15,7 +16,11 @@ function parseChunkArg() {
 async function syncStore(store) {
   const detected = await detectStorePlatform(store);
   const effectivePlatform = detected.status === 'ok' ? detected.platform : store.platform;
-  if (detected.status === 'blocked' || effectivePlatform === 'linkout' || effectivePlatform === 'custom') {
+  if (
+    detected.status === 'blocked' ||
+    effectivePlatform === 'linkout' ||
+    effectivePlatform === 'custom'
+  ) {
     return {
       storeId: store.id,
       platform: detected.platform,
@@ -32,7 +37,10 @@ async function syncStore(store) {
     for (let page = 1; page <= 3; page += 1) {
       if (page > 1) await sleep(delayMs);
       const url = `${store.base_url.replace(/\/$/, '')}/products.json?limit=250&page=${page}`;
-      const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(8000) });
+      const res = await fetch(url, {
+        headers: { 'User-Agent': UA },
+        signal: AbortSignal.timeout(8000),
+      });
       if (res.status === 403 || res.status === 429 || res.status === 404) {
         return { storeId: store.id, platform: 'shopify', status: 'blocked', items };
       }
@@ -42,7 +50,7 @@ async function syncStore(store) {
       if (products.length === 0) break;
       for (const p of products) {
         const norm = normalizeShopifyProduct(p, store);
-        if (!norm.excluded) items.push(norm);
+        if (!norm.excluded) items.push(toShardRecord(norm));
       }
       if (products.length < 250) break;
     }
@@ -50,7 +58,10 @@ async function syncStore(store) {
     for (let page = 1; page <= 3; page += 1) {
       if (page > 1) await sleep(delayMs);
       const url = `${store.base_url.replace(/\/$/, '')}/wp-json/wc/store/v1/products?per_page=100&page=${page}`;
-      const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(8000) });
+      const res = await fetch(url, {
+        headers: { 'User-Agent': UA },
+        signal: AbortSignal.timeout(8000),
+      });
       if (res.status === 403 || res.status === 429 || res.status === 404) {
         return { storeId: store.id, platform: 'woo', status: 'blocked', items };
       }
@@ -59,7 +70,7 @@ async function syncStore(store) {
       if (!Array.isArray(products) || products.length === 0) break;
       for (const p of products) {
         const norm = normalizeWooProduct(p, store);
-        if (!norm.excluded) items.push(norm);
+        if (!norm.excluded) items.push(toShardRecord(norm));
       }
       if (products.length < 100) break;
     }
@@ -75,27 +86,33 @@ async function main() {
   const totalChunks = 10;
   const assigned = stores.filter((_, idx) => idx % totalChunks === chunkIdx);
 
-  const report = {
-    chunk: chunkIdx,
-    generated_at: new Date().toISOString(),
-    stores: [],
-    listings: [],
-  };
+  const buckets = new Map();
+  let totalItems = 0;
 
   for (const store of assigned) {
     try {
       const res = await syncStore(store);
-      report.stores.push({ id: res.storeId, platform: res.platform, status: res.status, count: res.items.length });
-      report.listings.push(...res.items);
+      for (const rec of res.items) {
+        const b = bucketKey(rec.artist ?? '', rec.title);
+        if (!buckets.has(b)) buckets.set(b, []);
+        buckets.get(b).push(rec);
+        totalItems += 1;
+      }
     } catch {
-      report.stores.push({ id: store.id, platform: store.platform, status: 'blocked', count: 0 });
+      // Skip unreachable store for this run
     }
   }
 
   fs.mkdirSync('out/shards', { recursive: true });
-  const outPath = path.join('out/shards', `stores-chunk-${chunkIdx}.json`);
-  fs.writeFileSync(outPath, JSON.stringify(report), 'utf8');
-  console.log(`Synced chunk ${chunkIdx}: ${report.stores.length} stores, ${report.listings.length} vinyl listings -> ${outPath}`);
+  let filesWritten = 0;
+  for (const [bucket, records] of buckets.entries()) {
+    const outPath = path.join('out/shards', `stores-${bucket}-${chunkIdx}.json`);
+    fs.writeFileSync(outPath, JSON.stringify(records), 'utf8');
+    filesWritten += 1;
+  }
+  console.log(
+    `Synced chunk ${chunkIdx}: ${assigned.length} stores, ${totalItems} vinyl shard records across ${filesWritten} bucketed shard files.`,
+  );
 }
 
 main().catch((err) => {

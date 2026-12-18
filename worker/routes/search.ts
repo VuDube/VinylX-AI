@@ -3,18 +3,31 @@ import { TAX_CONFIG } from '../../shared/config';
 import { DEMO_FIXTURE_EAN } from '../../shared/ean';
 import { landedCost } from '../../shared/landed-cost';
 import type { FingerprintData, ListingData } from '../../shared/types';
+import { spotRefreshWithBrowserRun } from '../connectors/browser-run';
 import { searchDiscogsRelease } from '../connectors/discogs';
 import { searchEbayBrowse } from '../connectors/ebay';
-import { spotRefreshWithBrowserRun } from '../connectors/browser-run';
 import { convertToZar, getLatestFx } from '../connectors/fx';
 import { fanOutLiveStores } from '../connectors/stores';
 import type { Env } from '../env';
 import { auditListingWithAi } from '../lib/ai';
 import { cacheGetJson, cachePutJson } from '../lib/cache';
 import { searchShardsForFingerprint } from '../lib/manifest';
-import type { RequestBudget } from '../lib/quota';
+import { canContinueOptional, consumeSubrequest, type RequestBudget } from '../lib/quota';
+import { isPrivateOrLoopbackHost } from '../lib/security';
 import { createSseStream } from '../lib/sse';
 import { triggerDeepScanDispatch } from './dispatch';
+
+const MAX_AI_AUDITOR_CALLS = 6;
+
+function isSafeExternalHttpsUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    return !isPrivateOrLoopbackHost(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
 
 export async function applySpotRefreshToListings(
   listings: ListingData[],
@@ -24,10 +37,15 @@ export async function applySpotRefreshToListings(
 ): Promise<void> {
   if (env.ENABLE_BROWSER_RUN !== 'true' || listings.length === 0) return;
   const candidateIdx = listings.findIndex(
-    (l) => !l.id.startsWith('discogs:') && (!l.in_stock || l.ships_to === 'unknown'),
+    (l) =>
+      !l.id.startsWith('discogs:') &&
+      isSafeExternalHttpsUrl(l.url) &&
+      (!l.in_stock || l.ships_to === 'unknown'),
   );
   const fallbackIdx =
-    candidateIdx >= 0 ? candidateIdx : listings.findIndex((l) => !l.id.startsWith('discogs:'));
+    candidateIdx >= 0
+      ? candidateIdx
+      : listings.findIndex((l) => !l.id.startsWith('discogs:') && isSafeExternalHttpsUrl(l.url));
   if (fallbackIdx < 0) return;
 
   const target = listings[fallbackIdx];
@@ -69,9 +87,16 @@ export async function applySpotRefreshToListings(
 
 function buildFallbackFingerprint(query: string): FingerprintData {
   const parts = query.split(/\s+[-–—]\s+/);
+  const cleanedTitle = query
+    .replace(/\b(2xlp|3xlp|lp|vinyl|180g|180\s*g)\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
   return {
     artist: parts.length >= 2 ? parts[0]?.trim() || 'Unknown Artist' : 'Unknown Artist',
-    title: parts.length >= 2 ? parts.slice(1).join(' - ').trim() || query : query,
+    title:
+      parts.length >= 2
+        ? parts.slice(1).join(' - ').trim() || query
+        : cleanedTitle || query,
     format: 'Vinyl',
     press_year: null,
     label: null,
@@ -88,7 +113,7 @@ export async function search(c: Context<{ Bindings: Env; Variables: { budget: Re
   const query = (c.req.query('q') ?? '').trim();
 
   let fp: FingerprintData | null = null;
-  if (fpKey) {
+  if (fpKey && consumeSubrequest(budget)) {
     fp = await c.env.VINYLX_CACHE.get<FingerprintData>(fpKey, 'json');
   }
   if (!fp && query) {
@@ -115,7 +140,7 @@ export async function search(c: Context<{ Bindings: Env; Variables: { budget: Re
       excluded: Array<{ listing: ListingData; reason: string }>;
     }>(cacheKey, budget);
 
-    if (cached) {
+    if (cached && cached.listings.length > 0) {
       for (const item of cached.listings) emit({ type: 'listing', listing: item });
       for (const ex of cached.excluded)
         emit({ type: 'excluded', listing: ex.listing, reason: ex.reason });
@@ -140,10 +165,9 @@ export async function search(c: Context<{ Bindings: Env; Variables: { budget: Re
     const excluded = [...liveRes.excluded, ...ebayRes.excluded];
 
     if (discogs && discogs.lowest_price_zar && discogs.lowest_price_zar > 0) {
-      const shipZar = Math.round(22 * (fx.rates.USD ?? 17.6791) * 100) / 100;
       const landed = landedCost({
         itemZar: discogs.lowest_price_zar,
-        shipZar,
+        shipZar: 0,
         dutyRate: TAX_CONFIG.vinyl_duty_rate,
         uplift: TAX_CONFIG.uplift_rate,
         vat: TAX_CONFIG.vat_rate,
@@ -156,15 +180,15 @@ export async function search(c: Context<{ Bindings: Env; Variables: { budget: Re
         url: discogs.uri,
         title: discogs.title,
         format: 'Vinyl',
-        condition_raw: 'VG+',
-        condition_goldmine: 'VG+',
+        condition_raw: null,
+        condition_goldmine: null,
         grade_flags: [],
         price: discogs.lowest_price_zar,
         currency: 'ZAR',
         price_zar: Math.round(discogs.lowest_price_zar * 100) / 100,
         in_stock: (discogs.num_for_sale ?? 1) > 0,
         ships_to: 'unknown',
-        shipping_zar: shipZar,
+        shipping_zar: null,
         image: fp!.cover_url ?? null,
         match_score: 88,
         landed: {
@@ -180,16 +204,23 @@ export async function search(c: Context<{ Bindings: Env; Variables: { budget: Re
       });
     }
 
-    // Deduplicate and run P_AUDITOR only on borderline candidates (40..79)
+    // Deduplicate and run P_AUDITOR only on borderline candidates (40..79) with budget/count cap
     const dedupedMap = new Map<string, ListingData>();
     for (const item of rawListings) {
       if (!dedupedMap.has(item.url)) dedupedMap.set(item.url, item);
     }
 
     const listings: ListingData[] = [];
+    let aiAuditCount = 0;
     for (const candidate of dedupedMap.values()) {
-      if (candidate.match_score >= 40 && candidate.match_score < 80) {
-        const verdict = await auditListingWithAi(c.env, fp!, candidate);
+      if (
+        candidate.match_score >= 40 &&
+        candidate.match_score < 80 &&
+        aiAuditCount < MAX_AI_AUDITOR_CALLS &&
+        canContinueOptional(budget)
+      ) {
+        aiAuditCount += 1;
+        const verdict = await auditListingWithAi(c.env, fp!, candidate, budget);
         if (verdict?.verdict === 'reject') {
           excluded.push({ listing: candidate, reason: `Hidden · ${verdict.note}` });
           continue;
@@ -201,13 +232,16 @@ export async function search(c: Context<{ Bindings: Env; Variables: { budget: Re
       listings.push(candidate);
     }
 
-    listings.sort((a, b) => a.landed.total - b.landed.total);
     await applySpotRefreshToListings(listings, fx, c.env, budget);
+    listings.sort((a, b) => a.landed.total - b.landed.total);
 
     for (const item of listings) emit({ type: 'listing', listing: item });
     for (const ex of excluded) emit({ type: 'excluded', listing: ex.listing, reason: ex.reason });
 
-    await cachePutJson(cacheKey, { listings, excluded }, 900, budget);
+    // Never cache empty search responses for 15 minutes — transient misses should retry cleanly
+    if (listings.length > 0) {
+      await cachePutJson(cacheKey, { listings, excluded }, 900, budget);
+    }
 
     let scanJobId: string | undefined;
     if (listings.length === 0) {

@@ -8,7 +8,7 @@ const patterns = [
   { name: 'Turnstile secret', re: /0x4AAAAAA[0-9A-Za-z_-]{20,}/ },
 ];
 
-const ignoreDirs = new Set(['node_modules', '.git', 'dist', 'out', 'public']);
+const ignoreDirs = new Set(['node_modules', '.git', 'dist', 'out', 'dev-dist']);
 const hits = [];
 
 function scan(dir) {

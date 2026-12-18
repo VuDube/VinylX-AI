@@ -20,22 +20,22 @@
       "name": "Mr Vinyl",
       "base_url": "https://mrvinyl.co.za",
       "country": "ZA",
-      "platform": "custom",
-      "status": "unknown",
+      "platform": "woo",
+      "status": "ok",
       "ships_to_za": "yes",
       "shipping_flat_zar": 99,
       "default_currency": "ZAR",
       "default_shipping_orig": 99,
       "rate_limit_rps": 0.5,
       "robots_checked_at": null,
-      "notes": "Johannesburg retail store; products.json returned 404 in baseline probe"
+      "notes": "Johannesburg retail store; verified live WooCommerce Store API HTTP 200"
     },
     {
       "id": "record-mad",
       "name": "Record Mad",
       "base_url": "https://recordmad.co.za",
       "country": "ZA",
-      "platform": "woo",
+      "platform": "custom",
       "status": "unknown",
       "ships_to_za": "yes",
       "shipping_flat_zar": 100,
@@ -43,7 +43,7 @@
       "default_shipping_orig": 100,
       "rate_limit_rps": 0.5,
       "robots_checked_at": null,
-      "notes": "Cape Town specialist vinyl store; verify Woo Store API via detect-platform"
+      "notes": "Cape Town specialist vinyl store; Woo Store API returned HTTP 400 in probe (custom/link-out)"
     },
     {
       "id": "turntable-lab",
@@ -65,7 +65,7 @@
       "name": "Stranger Than Paradise",
       "base_url": "https://www.strangerthanparadiserecords.com",
       "country": "GB",
-      "platform": "shopify",
+      "platform": "custom",
       "status": "unknown",
       "ships_to_za": "unknown",
       "shipping_flat_zar": null,
@@ -73,7 +73,7 @@
       "default_shipping_orig": 18,
       "rate_limit_rps": 0.5,
       "robots_checked_at": null,
-      "notes": "London UK Shopify storefront candidate"
+      "notes": "London UK store; products.json returned 404 and suggest.json redirected (302) in probe"
     },
     {
       "id": "honest-jons",

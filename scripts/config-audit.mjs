@@ -2,11 +2,47 @@ import fs from 'node:fs';
 import { buildConfigBundle } from './sync-config.mjs';
 
 const errors = [];
+function stripJsonComments(input) {
+  let out = '';
+  let inString = false;
+  let escape = false;
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i];
+    const next = input[i + 1];
+    if (inString) {
+      out += ch;
+      if (escape) {
+        escape = false;
+      } else if (ch === '\\') {
+        escape = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      continue;
+    }
+    if (ch === '/' && next === '/') {
+      while (i < input.length && input[i] !== '\n') i += 1;
+      if (i < input.length) out += '\n';
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < input.length && !(input[i] === '*' && input[i + 1] === '/')) i += 1;
+      i += 1;
+      continue;
+    }
+    out += ch;
+  }
+  return out.replace(/,\s*([}\]])/g, '$1');
+}
+
 const raw = fs.readFileSync('wrangler.jsonc', 'utf8');
-const stripped = raw
-  .split('\n')
-  .filter((line) => !line.trim().startsWith('//'))
-  .join('\n');
+const stripped = stripJsonComments(raw);
 
 let cfg;
 try {
@@ -82,8 +118,18 @@ if (fs.existsSync('README.md')) {
   }
 }
 
+if (!fs.existsSync('package-lock.json')) {
+  errors.push('package-lock.json is required for reproducible npm ci builds (C15)');
+}
+if (fs.existsSync('bun.lock') || fs.existsSync('bun.lockb')) {
+  errors.push('bun.lock/bun.lockb must be removed so Cloudflare Builds uses npm ci (C15)');
+}
+if (fs.existsSync('public/assets/aistudio')) {
+  errors.push('public/assets/aistudio must not exist in public/ static assets');
+}
+
 if (errors.length > 0) {
   console.error('CONFIG AUDIT FAILED:\n' + errors.map((e) => ` - ${e}`).join('\n'));
   process.exit(1);
 }
-console.log('CONFIG AUDIT PASSED: single-worker wrangler, YAML single-source sync, and CI workflows verified.');
+console.log('CONFIG AUDIT PASSED: single-worker wrangler, YAML single-source sync, lockfile, and CI workflows verified.');

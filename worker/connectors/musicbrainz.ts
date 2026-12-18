@@ -20,7 +20,8 @@ interface MbResponse {
   releases?: MbRelease[];
 }
 
-async function waitForMbRateSlot(env: Env): Promise<void> {
+async function waitForMbRateSlot(env: Env, budget?: RequestBudget): Promise<void> {
+  if (budget && !consumeSubrequest(budget)) return;
   const lastRaw = await env.VINYLX_CACHE.get<string>('mb:last_ts', 'text');
   const last = lastRaw ? Number(lastRaw) : 0;
   const waitMs = Math.max(0, 1050 - (Date.now() - last));
@@ -30,6 +31,7 @@ async function waitForMbRateSlot(env: Env): Promise<void> {
   await sharedGovernor.putKv(env.VINYLX_CACHE, 'mb:last_ts', String(Date.now()), {
     expirationTtl: 60,
     mandatory: false,
+    ...(budget ? { budget } : {}),
   });
 }
 
@@ -93,7 +95,7 @@ export async function lookupMusicBrainzByBarcode(
   );
   if (cached) return cached;
 
-  await waitForMbRateSlot(env);
+  await waitForMbRateSlot(env, budget);
   const url = `https://musicbrainz.org/ws/2/release/?query=barcode:${encodeURIComponent(clean)}&fmt=json&limit=5`;
   const data = await fetchMbWithBackoff(url, budget);
   if (!data || !data.releases || data.releases.length === 0) {
@@ -134,7 +136,7 @@ export async function searchMusicBrainzRelease(
   const cached = await cacheGetJson<FingerprintData | null>(cacheKey, budget);
   if (cached) return cached;
 
-  await waitForMbRateSlot(env);
+  await waitForMbRateSlot(env, budget);
   const url = `https://musicbrainz.org/ws/2/release/?query=${encodeURIComponent(query)}&fmt=json&limit=5`;
   const data = await fetchMbWithBackoff(url, budget);
   const releases = data?.releases ?? [];

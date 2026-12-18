@@ -8,7 +8,7 @@ import { fetchItunesPreview } from '../connectors/itunes';
 import { lookupMusicBrainzByBarcode, searchMusicBrainzRelease } from '../connectors/musicbrainz';
 import type { Env } from '../env';
 import { resolveFingerprintWithAi, transcribeVoiceWithWhisper } from '../lib/ai';
-import { sharedGovernor, type RequestBudget } from '../lib/quota';
+import { consumeSubrequest, sharedGovernor, type RequestBudget } from '../lib/quota';
 import { verifyTurnstile } from '../lib/turnstile';
 
 async function hashKey(input: string): Promise<string> {
@@ -54,6 +54,9 @@ export async function identify(
       return c.json({ error: 'That barcode checksum did not match a valid EAN or UPC.' }, 400);
     }
     const fpKey = `fp:ean:${req.barcode}`;
+    if (!consumeSubrequest(budget)) {
+      return c.json({ error: 'Busy right now — try again in a few seconds.' }, 503);
+    }
     const cached = await c.env.VINYLX_CACHE.get<FingerprintData>(fpKey, 'json');
     if (cached) {
       return c.json({
@@ -79,7 +82,10 @@ export async function identify(
         confidence: 0,
         mbid: null,
       };
-      await c.env.VINYLX_CACHE.put(fpKey, JSON.stringify(noMatchFp), { expirationTtl: 900 });
+      await sharedGovernor.putKv(c.env.VINYLX_CACHE, fpKey, JSON.stringify(noMatchFp), {
+        expirationTtl: 900,
+        budget,
+      });
       return c.json({
         ok: true,
         fingerprintKey: fpKey,
@@ -103,6 +109,7 @@ export async function identify(
 
     await sharedGovernor.putKv(c.env.VINYLX_CACHE, fpKey, JSON.stringify(fp), {
       expirationTtl: 2592000,
+      budget,
     });
     return c.json({ ok: true, fingerprintKey: fpKey, fingerprint: fp, matchCount: mb.count });
   }
@@ -127,23 +134,29 @@ export async function identify(
   const fpKey = `fp:${hash}`;
 
   if (req.kind !== 'photo') {
-    const cached = await c.env.VINYLX_CACHE.get<FingerprintData>(fpKey, 'json');
-    if (cached) {
-      return c.json({
-        ok: true,
-        fingerprintKey: fpKey,
-        fingerprint: cached,
-        cached: true,
-        matchCount: 1,
-      });
+    if (consumeSubrequest(budget)) {
+      const cached = await c.env.VINYLX_CACHE.get<FingerprintData>(fpKey, 'json');
+      if (cached) {
+        return c.json({
+          ok: true,
+          fingerprintKey: fpKey,
+          fingerprint: cached,
+          cached: true,
+          matchCount: 1,
+        });
+      }
     }
   }
 
-  const aiRes = await resolveFingerprintWithAi(c.env, {
-    kind: req.kind === 'photo' ? 'photo' : 'text',
-    ...(resolvedText ? { text: resolvedText } : {}),
-    ...(req.image_b64 ? { imageBase64: req.image_b64 } : {}),
-  });
+  const aiRes = await resolveFingerprintWithAi(
+    c.env,
+    {
+      kind: req.kind === 'photo' ? 'photo' : 'text',
+      ...(resolvedText ? { text: resolvedText } : {}),
+      ...(req.image_b64 ? { imageBase64: req.image_b64 } : {}),
+    },
+    budget,
+  );
 
   const fp: FingerprintData = { ...aiRes.fingerprint };
   const mbMatch = await searchMusicBrainzRelease(
@@ -185,8 +198,8 @@ export async function identify(
     if (discogs.lowest_price_zar) {
       fp.market_range_zar = {
         low: Math.round(discogs.lowest_price_zar),
-        median: Math.round(discogs.lowest_price_zar * 1.25),
-        high: Math.round(discogs.lowest_price_zar * 1.7),
+        median: null,
+        high: null,
       };
     }
   }
@@ -205,6 +218,7 @@ export async function identify(
 
   await sharedGovernor.putKv(c.env.VINYLX_CACHE, fpKey, JSON.stringify(fp), {
     expirationTtl: 2592000,
+    budget,
   });
 
   return c.json({
