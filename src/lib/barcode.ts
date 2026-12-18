@@ -15,8 +15,20 @@ async function decodeWithZxingBrowser(
   source: HTMLVideoElement | HTMLCanvasElement | ImageBitmap,
 ): Promise<BarcodeDecodeResult | null> {
   try {
-    const { BrowserMultiFormatReader } = await import('@zxing/browser');
-    const reader = new BrowserMultiFormatReader();
+    const [{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }] = await Promise.all([
+      import('@zxing/browser'),
+      import('@zxing/library'),
+    ]);
+    const hints = new Map();
+    hints.set(DecodeHintType.POSSIBLE_FORMATS, [
+      BarcodeFormat.EAN_13,
+      BarcodeFormat.EAN_8,
+      BarcodeFormat.UPC_A,
+      BarcodeFormat.UPC_E,
+      BarcodeFormat.CODE_128,
+    ]);
+    const reader = new BrowserMultiFormatReader(hints);
+
     let canvas: HTMLCanvasElement;
     if (source instanceof HTMLCanvasElement) {
       canvas = source;
@@ -29,6 +41,7 @@ async function decodeWithZxingBrowser(
       if (!ctx) return null;
       ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
     }
+
     const result = reader.decodeFromCanvas(canvas);
     const text = result.getText();
     if (isValidBarcode(text)) {
@@ -44,7 +57,8 @@ async function decodeWithZxingBrowser(
   return null;
 }
 
-// C7: @zxing/browser / barcode-detector polyfill is primary; native BarcodeDetector only on Android fast-path
+// C7: @zxing/browser pure-JS decoder is primary (zero external WASM fetch, strict-CSP safe);
+// native BarcodeDetector only as Android hardware fast-path.
 export async function decodeBarcodeFromVideoFrame(
   source: HTMLVideoElement | HTMLCanvasElement | ImageBitmap,
 ): Promise<BarcodeDecodeResult | null> {
@@ -67,21 +81,8 @@ export async function decodeBarcodeFromVideoFrame(
         return { rawValue: valid.rawValue, format: valid.format, engine: 'native-android' };
       }
     } catch {
-      // Fall through to @zxing/browser polyfill path
+      // Fall through to @zxing/browser pure-JS path
     }
-  }
-
-  // Primary path: @zxing/browser + barcode-detector polyfill
-  try {
-    const { BarcodeDetector: PolyfillDetector } = await import('barcode-detector');
-    const detector = new PolyfillDetector({ formats: [...formats] });
-    const hits = await detector.detect(source as unknown as ImageBitmapSource);
-    const valid = hits.find((h) => isValidBarcode(h.rawValue));
-    if (valid) {
-      return { rawValue: valid.rawValue, format: valid.format, engine: 'zxing-polyfill' };
-    }
-  } catch {
-    // Fall through to @zxing/browser BrowserMultiFormatReader fallback
   }
 
   return decodeWithZxingBrowser(source);

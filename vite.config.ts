@@ -130,9 +130,8 @@ export default defineConfig(() => {
         'lucide-react',
         'dexie',
         'zustand',
-        'barcode-detector',
         '@zxing/browser',
-        'tesseract.js',
+        '@zxing/library',
       ],
     },
     resolve: {
