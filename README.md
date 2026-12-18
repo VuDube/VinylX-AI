@@ -1,4 +1,4 @@
-# VinylX-AI
+# VinylX-AI 
 
 An AI-assisted vinyl-record search engine for South African buyers that turns text queries, natural language descriptions, barcodes, and sleeve/label photos into verified vinyl listings with deterministic door-to-door landed cost in ZAR.
 
