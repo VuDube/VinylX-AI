@@ -18,8 +18,10 @@ export interface MatchAssessment {
   excludedReason: string | null;
 }
 
-const NON_VINYL_PATTERN = /\b(cd|cdr|cd-r|compact disc|mp3|flac|wav|digital|download|cassette|tape|mc|dvd|blu-ray|sacd)\b/i;
-const VINYL_PATTERN = /\b(vinyl|lp|2xlp|3xlp|12"|12 inch|7"|7 inch|10"|record|wax|gatefold|pressing)\b/i;
+const NON_VINYL_PATTERN =
+  /\b(cd|cdr|cd-r|compact disc|mp3|flac|wav|digital|download|cassette|tape|mc|dvd|blu-ray|sacd)\b/i;
+const VINYL_PATTERN =
+  /\b(vinyl|lp|2xlp|3xlp|12"|12 inch|7"|7 inch|10"|record|wax|gatefold|pressing)\b/i;
 
 export function normalizeCatalog(v: string | null | undefined): string {
   return (v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -62,7 +64,9 @@ export function assessListingMatch(
   const hasVinyl = VINYL_PATTERN.test(combinedFormat);
 
   if (!options.allowNonVinyl && hasNonVinyl && !hasVinyl) {
-    const isCd = /\b(cd|cdr|cd-r|compact disc)\b/i.test(`${candidate.format ?? ''} ${candidate.title}`);
+    const isCd = /\b(cd|cdr|cd-r|compact disc)\b/i.test(
+      `${candidate.format ?? ''} ${candidate.title}`,
+    );
     return {
       score: 0,
       accepted: false,

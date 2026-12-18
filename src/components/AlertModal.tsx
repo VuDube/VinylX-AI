@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { db } from '../lib/db';
+import { COPY } from '../copy';
+import { checkPushSupport, createPriceAlert, registerWebPushForAlerts } from '../lib/alerts';
 import { useAppStore } from '../lib/store';
+import { useModalA11y } from '../lib/useModalA11y';
 
 interface AlertModalProps {
   open: boolean;
@@ -19,30 +21,36 @@ export const AlertModal: React.FC<AlertModalProps> = ({
   const pushToast = useAppStore((s) => s.pushToast);
   const [maxZar, setMaxZar] = useState(1500);
   const [notifyLocal, setNotifyLocal] = useState(true);
+  const [enablePush, setEnablePush] = useState(false);
+  const [pushConfig, setPushConfig] = useState<{
+    enabled: boolean;
+    vapidPublicKey: string | null;
+  }>({ enabled: false, vapidPublicKey: null });
+
+  const formRef = useRef<HTMLFormElement>(null);
+  useModalA11y(open, formRef, onClose);
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+    checkPushSupport()
+      .then(setPushConfig)
+      .catch(() => undefined);
+  }, [open]);
 
   if (!open) return null;
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    await db.alerts.put({
-      id: `alert-${Date.now()}`,
+    const saved = await createPriceAlert({
       query: defaultQuery,
       title: defaultTitle,
       maxZar,
       notifyLocal,
-      active: true,
-      createdAt: new Date().toISOString(),
     });
-    pushToast('Restock alert saved to your browser.', 'trust');
+    if (enablePush && pushConfig.enabled && pushConfig.vapidPublicKey) {
+      await registerWebPushForAlerts(pushConfig.vapidPublicKey, [saved.id]).catch(() => undefined);
+    }
+    pushToast(COPY.alertsModal.savedToast, 'trust');
     onClose();
   };
 
@@ -57,17 +65,18 @@ export const AlertModal: React.FC<AlertModalProps> = ({
       }}
     >
       <form
+        ref={formRef}
         onSubmit={handleSave}
         className="w-full max-w-md rounded-lg border border-border bg-card p-6"
       >
         <div className="flex items-center justify-between border-b border-border pb-3">
           <h2 id="alert-modal-title" className="font-display text-xl font-bold text-foreground">
-            Save Restock Alert
+            {COPY.alertsModal.title}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close alert modal"
+            aria-label={COPY.alertsModal.closeAria}
             className="flex min-h-[44px] min-w-[44px] -mr-2 items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
           >
             <X className="h-5 w-5" />
@@ -79,7 +88,7 @@ export const AlertModal: React.FC<AlertModalProps> = ({
         <div className="mt-4">
           <div className="flex justify-between text-xs">
             <label htmlFor="alert-max-zar" className="text-muted-foreground">
-              Target maximum landed budget
+              {COPY.alertsModal.budgetLabel}
             </label>
             <span className="font-mono font-semibold tabular-nums text-primary">R{maxZar}</span>
           </div>
@@ -102,8 +111,20 @@ export const AlertModal: React.FC<AlertModalProps> = ({
             onChange={(e) => setNotifyLocal(e.target.checked)}
             className="h-4 w-4 accent-primary"
           />
-          <span>Highlight price drops inside Saved Crate</span>
+          <span>{COPY.alertsModal.highlightLabel}</span>
         </label>
+
+        {pushConfig.enabled && (
+          <label className="mt-2 flex min-h-[44px] items-center gap-3 text-sm text-foreground cursor-pointer">
+            <input
+              type="checkbox"
+              checked={enablePush}
+              onChange={(e) => setEnablePush(e.target.checked)}
+              className="h-4 w-4 accent-primary"
+            />
+            <span>{COPY.alertsModal.pushLabel}</span>
+          </label>
+        )}
 
         <div className="mt-6 flex justify-end gap-2">
           <button
@@ -111,13 +132,13 @@ export const AlertModal: React.FC<AlertModalProps> = ({
             onClick={onClose}
             className="min-h-[44px] rounded-md border border-border px-4 text-sm text-foreground cursor-pointer"
           >
-            Cancel
+            {COPY.alertsModal.cancel}
           </button>
           <button
             type="submit"
             className="min-h-[44px] rounded-md bg-primary px-5 text-sm font-semibold text-primary-foreground cursor-pointer"
           >
-            Save Alert
+            {COPY.alertsModal.save}
           </button>
         </div>
       </form>

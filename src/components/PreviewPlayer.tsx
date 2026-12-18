@@ -42,7 +42,7 @@ export const PreviewPlayer: React.FC = () => {
 
   return (
     <aside
-      aria-label="Audio preview player"
+      aria-label={COPY.preview.playerAria}
       className="fixed bottom-18 left-3 right-3 z-30 mx-auto max-w-xl rounded-lg border border-primary/30 bg-card/95 p-3 shadow-2xl backdrop-blur-md md:bottom-4"
     >
       <audio
@@ -65,14 +65,14 @@ export const PreviewPlayer: React.FC = () => {
           aria-label={playing ? COPY.preview.pause : COPY.preview.play}
           className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground cursor-pointer"
         >
-          {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 ml-0.5" />}
+          {playing ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
         </button>
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
             <p className="truncate text-sm font-semibold text-foreground">{previewTrack.title}</p>
             <span className="shrink-0 rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[10px] font-semibold text-foreground">
-              iTunes
+              {COPY.preview.badgeLabel}
             </span>
           </div>
           <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">

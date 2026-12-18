@@ -10,7 +10,7 @@ interface BottomNavProps {
 export const BottomNav: React.FC<BottomNavProps> = ({ onOpenScan }) => {
   return (
     <nav
-      aria-label="Mobile navigation"
+      aria-label={COPY.nav.mobileAria}
       className="fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-card/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <div className="grid grid-cols-5 items-center h-16 px-1">

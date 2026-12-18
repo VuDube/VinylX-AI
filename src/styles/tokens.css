@@ -1,25 +1,25 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 @theme {
-  --color-background: oklch(21.8% 0 0);        /* #1A1A1A */
-  --color-card: oklch(26% .003 85);            /* #252422 */
-  --color-popover: oklch(26% .003 85);
-  --color-secondary: oklch(30% .004 85);       /* #2F2E2C */
-  --color-muted: oklch(29% .003 85);           /* #2C2B2A */
-  --color-primary: oklch(75% .12 85);          /* #D1A84B gold */
-  --color-primary-foreground: oklch(20% 0 0);  /* #161616 */
-  --color-accent: oklch(32% .03 85);           /* #3A3221 */
-  --color-accent-foreground: oklch(85% .1 85); /* #ECC980 */
-  --color-trust: oklch(64% .15 160);           /* #00A76C */
-  --color-trust-foreground: oklch(98% 0 0);    /* #F8F8F8 */
-  --color-destructive: oklch(62% .2 27);       /* #E6443D */
-  --color-foreground: oklch(95% .01 85);       /* #F1EEE7 */
-  --color-muted-foreground: oklch(70% .015 85);/* #A39E94 */
-  --color-border: oklch(100% 0 0 / .1);
-  --color-input: oklch(100% 0 0 / .14);
-  --color-ring: oklch(75% .12 85);
-  --font-display: "Playfair Display", Georgia, serif;
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --color-background: oklch(21.8% 0 0); /* #1A1A1A */
+  --color-card: oklch(26% 0.003 85); /* #252422 */
+  --color-popover: oklch(26% 0.003 85);
+  --color-secondary: oklch(30% 0.004 85); /* #2F2E2C */
+  --color-muted: oklch(29% 0.003 85); /* #2C2B2A */
+  --color-primary: oklch(75% 0.12 85); /* #D1A84B gold */
+  --color-primary-foreground: oklch(20% 0 0); /* #161616 */
+  --color-accent: oklch(32% 0.03 85); /* #3A3221 */
+  --color-accent-foreground: oklch(85% 0.1 85); /* #ECC980 */
+  --color-trust: oklch(64% 0.15 160); /* #00A76C */
+  --color-trust-foreground: oklch(98% 0 0); /* #F8F8F8 */
+  --color-destructive: oklch(62% 0.2 27); /* #E6443D */
+  --color-foreground: oklch(95% 0.01 85); /* #F1EEE7 */
+  --color-muted-foreground: oklch(70% 0.015 85); /* #A39E94 */
+  --color-border: oklch(100% 0 0 / 0.1);
+  --color-input: oklch(100% 0 0 / 0.14);
+  --color-ring: oklch(75% 0.12 85);
+  --font-display: 'Playfair Display', Georgia, serif;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --radius: 0.5rem;
 }

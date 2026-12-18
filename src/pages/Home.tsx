@@ -1,25 +1,25 @@
 import React, { useEffect, useState } from 'react';
-import { Disc3, MapPin } from 'lucide-react';
-import { useNavigate, useOutletContext } from 'react-router';
-import { COPY } from '../copy';
+import { Disc3 } from 'lucide-react';
+import { useOutletContext } from 'react-router';
+import { DeliveryPill } from '../components/DeliveryPill';
 import { SearchBar } from '../components/SearchBar';
+import { COPY } from '../copy';
 import { db, type RecentCheckItem } from '../lib/db';
 import { formatZarCompact } from '../lib/fx-display';
-import { useAppStore } from '../lib/store';
 
 export interface AppShellContext {
   openScanner: () => void;
   openPhotoBlob: (blob: Blob) => void;
   openGrades: () => void;
-  runSearch: (params: { kind: 'text' | 'barcode'; value: string; demo?: boolean }) => void;
+  runSearch: (params: { kind: 'text' | 'barcode'; value: string }) => void;
+  runVoiceSearch: (audioB64: string) => void;
+  voiceEnabled: boolean;
   searching: boolean;
 }
 
 export const Home: React.FC = () => {
-  const navigate = useNavigate();
-  const { openScanner, openPhotoBlob, runSearch, searching } = useOutletContext<AppShellContext>();
-  const currency = useAppStore((s) => s.currency);
-  const city = useAppStore((s) => s.city);
+  const { openScanner, openPhotoBlob, runSearch, runVoiceSearch, voiceEnabled, searching } =
+    useOutletContext<AppShellContext>();
   const [recents, setRecents] = useState<RecentCheckItem[]>([]);
 
   useEffect(() => {
@@ -42,24 +42,15 @@ export const Home: React.FC = () => {
         <div className="mt-8">
           <SearchBar
             loading={searching}
+            voiceEnabled={voiceEnabled}
             onSubmitText={(q) => runSearch({ kind: 'text', value: q })}
             onOpenScanner={openScanner}
             onSelectPhotoFile={(file) => openPhotoBlob(file)}
+            onSubmitVoiceAudio={runVoiceSearch}
           />
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
-          <MapPin className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-          <button
-            type="button"
-            onClick={() => navigate('/settings')}
-            className="min-h-[44px] flex items-center gap-1 hover:text-foreground cursor-pointer"
-          >
-            <span>
-              {COPY.home.deliveryPrefix} {currency} · {city}
-            </span>
-          </button>
-        </div>
+        <DeliveryPill />
 
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
           {COPY.home.exampleChips.map((chip) => (
@@ -73,25 +64,11 @@ export const Home: React.FC = () => {
                   runSearch({ kind: 'text', value: chip.query });
                 }
               }}
-              className="min-h-[44px] rounded-full border border-border bg-card px-4 text-xs font-medium text-foreground transition-colors hover:border-primary/50 cursor-pointer"
+              className="min-h-[44px] rounded-md border border-border bg-card px-4 text-xs font-medium text-foreground transition-colors hover:border-primary/50 cursor-pointer"
             >
               {chip.label}
             </button>
           ))}
-
-          <button
-            type="button"
-            onClick={() =>
-              runSearch({
-                kind: 'text',
-                value: 'Dave Lee - Z Records Presents Broken Beat',
-                demo: true,
-              })
-            }
-            className="min-h-[44px] rounded-full border border-primary/30 bg-accent px-4 text-xs font-medium text-accent-foreground transition-colors hover:bg-primary/20 cursor-pointer"
-          >
-            {COPY.home.demoChipLabel}
-          </button>
         </div>
       </section>
 
@@ -125,7 +102,7 @@ export const Home: React.FC = () => {
                 <p className="truncate text-xs text-muted-foreground">{item.artist}</p>
                 {item.lowestZar !== null && (
                   <p className="mt-1 font-mono text-xs font-semibold tabular-nums text-primary">
-                    From {formatZarCompact(item.lowestZar)}
+                    {COPY.home.fromPrefix} {formatZarCompact(item.lowestZar)}
                   </p>
                 )}
               </button>

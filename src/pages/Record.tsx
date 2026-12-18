@@ -3,8 +3,9 @@ import { ArrowLeft, Disc3, Play } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { forwarderLandedCost, landedCost } from '../../shared/landed-cost';
 import type { ListingData } from '../../shared/types';
-import { ReceiptSheet } from '../components/ReceiptSheet';
 import { ForwarderModal } from '../components/ForwarderModal';
+import { ReceiptSheet } from '../components/ReceiptSheet';
+import { FORWARDER_HUBS, PACKED_WEIGHTS_KG } from '../config';
 import { COPY } from '../copy';
 import { formatMoneyFromZar } from '../lib/fx-display';
 import { useAppStore } from '../lib/store';
@@ -22,16 +23,16 @@ export const RecordPage: React.FC = () => {
   if (!fp) {
     return (
       <div className="mx-auto max-w-4xl px-4 py-12 text-center">
-        <h1 className="font-display text-2xl font-bold text-foreground">No pressing selected</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Search or scan a vinyl record first to inspect its pressing sheet.
-        </p>
+        <h1 className="font-display text-2xl font-bold text-foreground">
+          {COPY.record.noSelectionTitle}
+        </h1>
+        <p className="mt-2 text-sm text-muted-foreground">{COPY.record.noSelectionBody}</p>
         <button
           type="button"
           onClick={() => navigate('/')}
           className="mt-6 min-h-[44px] rounded-md bg-primary px-5 text-sm font-semibold text-primary-foreground cursor-pointer"
         >
-          Back to Search
+          {COPY.record.backToSearch}
         </button>
       </div>
     );
@@ -39,12 +40,13 @@ export const RecordPage: React.FC = () => {
 
   const usdRate = fx.rates.USD ?? 17.6791;
   const basePriceZar = listings[0]?.price_zar ?? 45 * usdRate;
+  const ukHub = FORWARDER_HUBS.find((h) => h.code === 'UK') ?? FORWARDER_HUBS[0]!;
   const directEstimate = landedCost({ itemZar: basePriceZar, shipZar: 28 * usdRate });
   const fwdEstimate = forwarderLandedCost({
     itemZar: basePriceZar,
-    originDomesticShipZar: 12 * usdRate,
-    weightKg: 0.75,
-    hubRateUsdPerKg: 11,
+    originDomesticShipZar: ukHub.domShipUsd * usdRate,
+    weightKg: PACKED_WEIGHTS_KG.doubleLp,
+    hubRateUsdPerKg: ukHub.rateUsdPerKg,
     usdToZar: usdRate,
   });
   const localEstimate = landedCost({ itemZar: 850, shipZar: 60, local: true });
@@ -57,11 +59,11 @@ export const RecordPage: React.FC = () => {
         className="mb-6 flex min-h-[44px] items-center gap-2 text-sm text-muted-foreground hover:text-foreground cursor-pointer"
       >
         <ArrowLeft className="h-4 w-4" />
-        <span>Back to listings</span>
+        <span>{COPY.record.backToListings}</span>
       </button>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-        <aside className="lg:col-span-4 lg:sticky lg:top-24 lg:self-start">
+        <aside className="lg:sticky lg:top-24 lg:col-span-4 lg:self-start">
           <div className="rounded-lg border border-border bg-card p-5">
             <div className="flex aspect-square items-center justify-center overflow-hidden rounded-md bg-secondary">
               {fp.cover_url ? (
@@ -100,7 +102,7 @@ export const RecordPage: React.FC = () => {
                   <span>{COPY.preview.play}</span>
                 </button>
                 <div className="mt-2 flex items-center justify-between text-[11px] text-accent-foreground">
-                  <span className="font-mono font-semibold">iTunes</span>
+                  <span className="font-mono font-semibold">{COPY.preview.badgeLabel}</span>
                   <span>{COPY.preview.attribution}</span>
                 </div>
               </div>
@@ -108,7 +110,9 @@ export const RecordPage: React.FC = () => {
 
             {fp.tracks && fp.tracks.length > 0 && (
               <div className="mt-5 border-t border-border pt-4">
-                <h2 className="text-xs font-semibold text-muted-foreground">Tracklist</h2>
+                <h2 className="text-xs font-semibold text-muted-foreground">
+                  {COPY.record.tracklist}
+                </h2>
                 <ol className="mt-2 space-y-1.5 text-xs text-foreground">
                   {fp.tracks.map((track, i) => (
                     <li key={i} className="truncate">
@@ -124,50 +128,50 @@ export const RecordPage: React.FC = () => {
         <div className="space-y-6 lg:col-span-8">
           <section className="rounded-lg border border-border bg-card p-5">
             <h2 className="font-display text-xl font-bold text-foreground">
-              Direct vs Forwarder vs Local Comparison
+              {COPY.record.comparisonHeading}
             </h2>
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="rounded-md border border-border bg-secondary/40 p-4">
-                <p className="text-xs text-muted-foreground">Direct International</p>
+                <p className="text-xs text-muted-foreground">{COPY.record.directLabel}</p>
                 <p className="mt-1 font-mono text-lg font-bold tabular-nums text-foreground">
                   {formatMoneyFromZar(directEstimate.total, currency, fx)}
                 </p>
-                <p className="mt-1 text-xs text-muted-foreground">Incl. VAT & clearance</p>
+                <p className="mt-1 text-xs text-muted-foreground">{COPY.record.directNote}</p>
               </div>
 
               <div className="rounded-md border border-primary/40 bg-accent p-4">
-                <p className="text-xs text-accent-foreground">Via UK Hub Forwarder</p>
+                <p className="text-xs text-accent-foreground">{COPY.record.forwarderLabel}</p>
                 <p className="mt-1 font-mono text-lg font-bold tabular-nums text-primary">
                   {formatMoneyFromZar(fwdEstimate.total, currency, fx)}
                 </p>
-                <p className="mt-1 text-xs text-accent-foreground">1.0 kg parcel step</p>
+                <p className="mt-1 text-xs text-accent-foreground">{COPY.record.forwarderNote}</p>
               </div>
 
               <div className="rounded-md border border-trust/40 bg-trust/10 p-4">
-                <p className="text-xs text-trust">Local SA Benchmark</p>
+                <p className="text-xs text-trust">{COPY.record.localLabel}</p>
                 <p className="mt-1 font-mono text-lg font-bold tabular-nums text-foreground">
                   {formatMoneyFromZar(localEstimate.total, currency, fx)}
                 </p>
-                <p className="mt-1 text-xs text-muted-foreground">Zero import duty/VAT</p>
+                <p className="mt-1 text-xs text-muted-foreground">{COPY.record.localNote}</p>
               </div>
             </div>
           </section>
 
           <section className="rounded-lg border border-border bg-card p-5">
-            <h2 className="font-display text-xl font-bold text-foreground">Seller Offers</h2>
+            <h2 className="font-display text-xl font-bold text-foreground">
+              {COPY.record.sellerOffersHeading}
+            </h2>
             {listings.length === 0 ? (
-              <p className="mt-3 text-sm text-muted-foreground">
-                No verified seller offers were attached to this session yet.
-              </p>
+              <p className="mt-3 text-sm text-muted-foreground">{COPY.record.noOffersBody}</p>
             ) : (
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-border text-xs text-muted-foreground">
                     <tr>
-                      <th className="py-2 pr-4">Store</th>
-                      <th className="py-2 pr-4">Grade</th>
-                      <th className="py-2 pr-4 text-right">Landed Est.</th>
-                      <th className="py-2 text-right">Details</th>
+                      <th className="py-2 pr-4">{COPY.record.colStore}</th>
+                      <th className="py-2 pr-4">{COPY.record.colGrade}</th>
+                      <th className="py-2 pr-4 text-right">{COPY.record.colLanded}</th>
+                      <th className="py-2 text-right">{COPY.record.colDetails}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -175,7 +179,7 @@ export const RecordPage: React.FC = () => {
                       <tr key={item.id}>
                         <td className="py-3 pr-4 font-medium text-foreground">{item.store}</td>
                         <td className="py-3 pr-4 font-mono text-xs text-muted-foreground">
-                          {item.condition_goldmine ?? 'Unlisted'}
+                          {item.condition_goldmine ?? COPY.record.unlistedGrade}
                         </td>
                         <td className="py-3 pr-4 text-right font-mono font-semibold tabular-nums text-primary">
                           {formatMoneyFromZar(item.landed.total, currency, fx)}

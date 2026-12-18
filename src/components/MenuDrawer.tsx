@@ -1,7 +1,8 @@
-import React, { useEffect } from 'react';
+import React, { useRef } from 'react';
 import { Bell, BookOpen, Heart, MapPin, ScanBarcode, Search, X } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { COPY } from '../copy';
+import { useModalA11y } from '../lib/useModalA11y';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface MenuDrawerProps {
@@ -18,15 +19,9 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
   onOpenGrades,
 }) => {
   const navigate = useNavigate();
+  const panelRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  useModalA11y(open, panelRef, onClose);
 
   if (!open) return null;
 
@@ -40,12 +35,15 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
       className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label="Navigation menu"
+      aria-label={COPY.nav.menuAria}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex h-full w-full max-w-xs flex-col justify-between border-l border-border bg-card p-6">
+      <div
+        ref={panelRef}
+        className="flex h-full w-full max-w-xs flex-col justify-between border-l border-border bg-card p-6"
+      >
         <div>
           <div className="flex items-center justify-between border-b border-border pb-4">
             <span className="font-display text-lg font-bold text-foreground">
@@ -55,7 +53,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close menu"
+              aria-label={COPY.nav.closeMenuAria}
               className="flex min-h-[44px] min-w-[44px] -mr-2 items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
             >
               <X className="h-5 w-5" />

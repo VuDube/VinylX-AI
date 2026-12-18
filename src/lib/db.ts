@@ -68,67 +68,53 @@ class VinylXDatabase extends Dexie {
 
 export const db = new VinylXDatabase();
 
-const SEED_POPULAR_CATALOG: OfflineCatalogEntry[] = [
-  {
-    id: 'cat-1',
-    artist: 'Dave Lee',
-    title: 'Z Records Presents Broken Beat',
-    label: 'Z Records',
-    catalog_no: 'ZEDDLP050',
-    year: 2024,
-    format: '2xLP Vinyl',
-    estZar: 1654,
-  },
-  {
-    id: 'cat-2',
-    artist: 'Miles Davis',
-    title: 'Kind of Blue',
-    label: 'Columbia',
-    catalog_no: 'CS8163',
-    year: 1959,
-    format: 'LP Vinyl',
-    estZar: 1290,
-  },
-  {
-    id: 'cat-3',
-    artist: 'Hugh Masekela',
-    title: 'Stimela (The Coal Train)',
-    label: 'Analogue Productions',
-    catalog_no: 'APJ012',
-    year: 1994,
-    format: '2xLP 45RPM Vinyl',
-    estZar: 1850,
-  },
-  {
-    id: 'cat-4',
-    artist: 'Abdullah Ibrahim',
-    title: 'Mannenberg — Is Where It Is Happening',
-    label: 'The Sun',
-    catalog_no: 'SRK786134',
-    year: 1974,
-    format: 'LP Vinyl',
-    estZar: 980,
-  },
-  {
-    id: 'cat-5',
-    artist: 'Daft Punk',
-    title: 'Random Access Memories',
-    label: 'Columbia',
-    catalog_no: '88883716861',
-    year: 2013,
-    format: '2xLP Vinyl',
-    estZar: 1420,
-  },
-];
+interface ShardPopularItem {
+  artist?: string;
+  title?: string;
+  label?: string | null;
+  catno?: string | null;
+  year?: number | null;
+  format?: string;
+  discogs_id?: number;
+  price?: number;
+}
 
-export async function ensurePopularCatalogSeeded(): Promise<OfflineCatalogEntry[]> {
+export async function syncPopularCatalogFromShard(): Promise<OfflineCatalogEntry[]> {
   try {
-    const count = await db.popularCatalog.count();
-    if (count === 0) {
-      await db.popularCatalog.bulkPut(SEED_POPULAR_CATALOG);
+    const existing = await db.popularCatalog.toArray();
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return existing;
+    }
+
+    const res = await fetch('/api/shard/popular');
+    if (!res.ok) return existing;
+    const json = (await res.json()) as { items?: ShardPopularItem[] };
+    const rows = Array.isArray(json.items) ? json.items : [];
+    if (rows.length === 0) return existing;
+
+    const mapped: OfflineCatalogEntry[] = rows
+      .filter((r) => Boolean(r.title))
+      .slice(0, 200)
+      .map((r, idx) => ({
+        id: `shard-${r.discogs_id ?? idx}`,
+        artist: r.artist || 'Various Artists',
+        title: r.title!,
+        label: r.label || 'Independent',
+        catalog_no: r.catno || '',
+        year: r.year ?? 0,
+        format: r.format || 'Vinyl',
+        estZar: typeof r.price === 'number' && r.price > 0 ? Math.round(r.price * 17.7) : 0,
+      }));
+
+    if (mapped.length > 0) {
+      await db.popularCatalog.bulkPut(mapped);
     }
     return await db.popularCatalog.toArray();
   } catch {
-    return SEED_POPULAR_CATALOG;
+    try {
+      return await db.popularCatalog.toArray();
+    } catch {
+      return [];
+    }
   }
 }

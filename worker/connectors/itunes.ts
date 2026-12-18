@@ -53,7 +53,9 @@ export async function fetchItunesPreview(
     const items = json.results ?? [];
     if (items.length === 0) return null;
 
-    const firstWithPreview = items.find((i) => typeof i.previewUrl === 'string' && i.previewUrl.length > 0);
+    const firstWithPreview = items.find(
+      (i) => typeof i.previewUrl === 'string' && i.previewUrl.length > 0,
+    );
     const firstAlbum = items.find((i) => typeof i.artworkUrl100 === 'string');
     const tracks = items
       .map((i) => i.trackName)

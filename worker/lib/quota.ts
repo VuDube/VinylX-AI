@@ -16,8 +16,24 @@ export const NEURON_RATES: Record<string, { inPerM: number; outPerM: number; typ
   '@cf/openai/gpt-oss-20b': { inPerM: 18182, outPerM: 27273, typical: 18.64 },
   '@cf/meta/llama-4-scout-17b-16e-instruct': { inPerM: 24545, outPerM: 77273, typical: 52.27 },
   '@cf/google/gemma-3-12b-it': { inPerM: 31371, outPerM: 50560, typical: 57.17 },
+  '@cf/openai/whisper-large-v3-turbo': { inPerM: 0, outPerM: 0, typical: 46.63 },
   '@cf/baai/bge-m3': { inPerM: 1075, outPerM: 0, typical: 0.11 },
 };
+
+export function computeActualNeurons(
+  model: string,
+  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number },
+): number {
+  const rate = NEURON_RATES[model];
+  if (!rate) return 10;
+  const promptTok = usage?.prompt_tokens ?? 0;
+  const completionTok = usage?.completion_tokens ?? 0;
+  if (promptTok > 0 || completionTok > 0) {
+    const computed = (promptTok * rate.inPerM + completionTok * rate.outPerM) / 1_000_000;
+    return Math.max(0.01, Math.round(computed * 100) / 100);
+  }
+  return rate.typical;
+}
 
 export interface RequestBudget {
   subrequests: number;
@@ -26,7 +42,10 @@ export interface RequestBudget {
   degraded: boolean;
 }
 
-export function createRequestBudget(max = SUBREQUEST_HARD_CAP, soft = SUBREQUEST_SOFT_STOP): RequestBudget {
+export function createRequestBudget(
+  max = SUBREQUEST_HARD_CAP,
+  soft = SUBREQUEST_SOFT_STOP,
+): RequestBudget {
   return { subrequests: 0, maxSubrequests: max, softStopAt: soft, degraded: false };
 }
 
@@ -77,7 +96,11 @@ export class QuotaGovernor {
     const allowed = await this.canWriteKv(kv, options.mandatory ?? false, day);
     if (!allowed) return false;
 
-    await kv.put(key, value, options.expirationTtl ? { expirationTtl: options.expirationTtl } : undefined);
+    await kv.put(
+      key,
+      value,
+      options.expirationTtl ? { expirationTtl: options.expirationTtl } : undefined,
+    );
     this.isolateKvWrites += 1;
     this.pendingKvBatch += 1;
 
@@ -92,7 +115,11 @@ export class QuotaGovernor {
     return true;
   }
 
-  async canSpendNeurons(kv: KVNamespaceLike, estimatedNeurons: number, day = utcDayKey()): Promise<boolean> {
+  async canSpendNeurons(
+    kv: KVNamespaceLike,
+    estimatedNeurons: number,
+    day = utcDayKey(),
+  ): Promise<boolean> {
     if (this.isolateNeurons + estimatedNeurons >= AI_SOFT_NEURON_CAP) return false;
     const stored = (await kv.get<number>(`budget:${day}:neurons`, 'json')) ?? 0;
     const current = Math.max(this.isolateNeurons, stored);
@@ -114,7 +141,11 @@ export class QuotaGovernor {
     }
   }
 
-  async canDispatchDeepScan(kv: KVNamespaceLike, ipHash: string, day = utcDayKey()): Promise<boolean> {
+  async canDispatchDeepScan(
+    kv: KVNamespaceLike,
+    ipHash: string,
+    day = utcDayKey(),
+  ): Promise<boolean> {
     const globalCount = (await kv.get<number>(`budget:${day}:scans`, 'json')) ?? 0;
     if (globalCount >= DEEP_SCAN_DAILY_GLOBAL_CAP) return false;
     const ipCount = (await kv.get<number>(`budget:${day}:scanip:${ipHash}`, 'json')) ?? 0;
@@ -125,8 +156,16 @@ export class QuotaGovernor {
   async recordDeepScan(kv: KVNamespaceLike, ipHash: string, day = utcDayKey()): Promise<void> {
     const globalCount = ((await kv.get<number>(`budget:${day}:scans`, 'json')) ?? 0) + 1;
     const ipCount = ((await kv.get<number>(`budget:${day}:scanip:${ipHash}`, 'json')) ?? 0) + 1;
-    await this.putKv(kv, `budget:${day}:scans`, String(globalCount), { expirationTtl: 86400, mandatory: true, day });
-    await this.putKv(kv, `budget:${day}:scanip:${ipHash}`, String(ipCount), { expirationTtl: 86400, mandatory: true, day });
+    await this.putKv(kv, `budget:${day}:scans`, String(globalCount), {
+      expirationTtl: 86400,
+      mandatory: true,
+      day,
+    });
+    await this.putKv(kv, `budget:${day}:scanip:${ipHash}`, String(ipCount), {
+      expirationTtl: 86400,
+      mandatory: true,
+      day,
+    });
   }
 
   getSnapshot() {
@@ -139,10 +178,10 @@ export class QuotaGovernor {
 
 export const sharedGovernor = new QuotaGovernor();
 
-export const quotaGuard: MiddlewareHandler<{ Bindings: Env; Variables: { budget: RequestBudget } }> = async (
-  c,
-  next,
-) => {
+export const quotaGuard: MiddlewareHandler<{
+  Bindings: Env;
+  Variables: { budget: RequestBudget };
+}> = async (c, next) => {
   c.set('budget', createRequestBudget());
   await next();
 };

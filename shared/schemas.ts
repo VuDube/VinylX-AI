@@ -7,7 +7,10 @@ export const Fingerprint = z.object({
   press_year: z.number().int().min(1900).max(2100).nullable(),
   label: z.string().nullable(),
   catalog_no: z.string().nullable(),
-  barcode_ean: z.string().regex(/^\d{8}$|^\d{12,14}$/).nullable(),
+  barcode_ean: z
+    .string()
+    .regex(/^\d{8}$|^\d{12,14}$/)
+    .nullable(),
   discogs_release_id: z.number().int().positive().nullable(),
   confidence: z.number().min(0).max(1),
 });
@@ -49,8 +52,12 @@ export const IdentifyRequest = z
   .object({
     kind: z.enum(['text', 'barcode', 'photo', 'voice']),
     text: z.string().max(500).optional(),
-    barcode: z.string().regex(/^\d{8}$|^\d{12,14}$/).optional(),
+    barcode: z
+      .string()
+      .regex(/^\d{8}$|^\d{12,14}$/)
+      .optional(),
     image_b64: z.string().max(2_000_000).optional(),
+    audio_b64: z.string().max(1_500_000).optional(),
     turnstile_token: z.string().default(''),
   })
   .strict();
@@ -70,3 +77,49 @@ export const AuditorVerdict = z.object({
   ]),
   note: z.string().max(120),
 });
+
+export type AuditorVerdictType = z.infer<typeof AuditorVerdict>;
+
+export const ManifestSchema = z.object({
+  tag: z.string().min(1),
+  generated_at: z.string().optional(),
+  shards: z.array(z.string()).default([]),
+  popular: z.string().nullable().optional(),
+});
+
+export type ManifestType = z.infer<typeof ManifestSchema>;
+
+export const ShardRecordSchema = z.object({
+  artist: z.string().optional(),
+  title: z.string().min(1),
+  year: z.number().nullable().optional(),
+  country: z.string().nullable().optional(),
+  label: z.string().nullable().optional(),
+  catno: z.string().nullable().optional(),
+  barcode: z.string().nullable().optional(),
+  format: z.string().optional(),
+  discogs_id: z.number().optional(),
+  store: z.string().optional(),
+  store_id: z.string().optional(),
+  store_country: z.string().optional(),
+  url: z.string().optional(),
+  price: z.number().optional(),
+  currency: z.string().optional(),
+  in_stock: z.boolean().optional(),
+  image: z.string().nullable().optional(),
+});
+
+export type ShardRecordType = z.infer<typeof ShardRecordSchema>;
+
+export const PushSubscribeSchema = z
+  .object({
+    endpoint: z.string().url().max(1000),
+    keys: z.object({
+      p256dh: z.string().min(10).max(300),
+      auth: z.string().min(8).max(200),
+    }),
+    alertKeys: z.array(z.string().max(120)).max(50).optional(),
+  })
+  .strict();
+
+export type PushSubscribeType = z.infer<typeof PushSubscribeSchema>;

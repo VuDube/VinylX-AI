@@ -31,3 +31,45 @@
   - `GET /api/search?q=Dave%20Lee&demo=1` -> SSE stream emitted `fingerprint`, 3 vinyl listings (`1653.52`, `1550.54`, `910`), 1 `excluded` CD listing, `done`
   - `GET /api/img?u=https://evil.example.com/x.jpg` -> `403` SSRF blocked
 - **Not Run (Environment Scope):** Cloudflare Dashboard remote deployment (`wrangler deploy`), GitHub remote `workflow_dispatch` live execution, and Playwright E2E/Lighthouse CI runs require external browser/Cloudflare/GitHub credentials.
+
+## Entry #003 — 2026-12-18 — Deep Forensic Audit, Hardening & Production-Readiness Remediation
+- **Demo Fixtures & Optional Capabilities (User-Confirmed):**
+  - Removed all synthetic runtime demo fixtures (`?demo=1`, `buildDemoFixtureListings`, `Demo breakdown fixture`, `SEED_POPULAR_CATALOG`) from `worker/` and `src/`. Retained ONLY the labeled `"Demo barcode (5060162575605)"` graceful zero-match path (`C16`).
+  - Wired optional adapters cleanly gated and default-OFF (`voice` via `@cf/openai/whisper-large-v3-turbo`, `ebay` OAuth Browse, `browserRun`, and `push` VAPID Web Push) exposed via `GET /api/health` capabilities flags.
+  - Preserved `<CREATE_VIA_DASHBOARD_RUNBOOK_STEP_3>` and `<github-owner>` placeholders in `wrangler.jsonc`.
+- **Single-Source Config, Security & Performance Fixes:**
+  - Consolidated `config/stores.yaml`, `config/forwarders.yaml`, and `config/tax.yaml` -> `shared/config-bundle.json` + `shared/config.ts` via `scripts/sync-config.mjs` (`12` real stores verified).
+  - Enforced strict 4-host `/api/img` allowlist + explicit IPv4/IPv6 loopback/link-local/RFC1918 SSRF blocks (`isPrivateOrLoopbackHost`), 7-day Cache API caching, SHA-256 daily `coarseIpHash` (no raw IP stored), strict Zod validation (`audio_b64`, manifests, shards, push subscriptions), `Content-Security-Policy` + security headers on `worker/index.ts`, `public/_headers`, and `server.ts`, plus Workers AI JSON Schema `response_format` + AI Gateway `cacheTtl: 86400` + actual neuron accounting.
+  - Refactored all source modules (`Results.tsx` -> 294 lines, `worker/lib/ai.ts` -> 274 lines) under `<= 300` lines/file, centralized all UI strings in `src/copy.ts` enforced by `scripts/copy-audit.mjs`, and fixed `WCAG 2.5.3` / `WCAG 4.1.2` / `>= 44x44px` hit targets surfaced by `@axe-core/playwright`.
+  - Fixed `NODE_ENV=production` in `package.json` build script and configured Rolldown function `manualChunks` + font `<link rel="preload">` tags; measured initial JS bundle at **149.18 KB gzip** (`152,760` bytes <= 170 KB budget).
+- **Verified Checks (Observed Run Output):**
+  - `npm run audit:config`: PASSED
+  - `npm run audit:secrets`: PASSED
+  - `npm run audit:copy`: PASSED
+  - `npm run typecheck` (`tsc --noEmit`): PASSED (side-by-side `@typescript/typescript6` + `@typescript/native`)
+  - `npm run lint` (`eslint .`): PASSED (0 errors, 0 warnings)
+  - `npm run format:check`: PASSED
+  - `npm test` (`vitest run`): **8/8 files, 36/36 tests PASSED**
+  - `PLAYWRIGHT_NO_SERVER=1 npx playwright test --project=chromium`: **17/17 tests PASSED** (`fixture`, `scan`, `search`, `preview`, `offline`, 6-viewport `responsive`, `a11y` `@axe-core/playwright`)
+  - Live `curl` probes against `http://127.0.0.1:3000`: verified `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `Cross-Origin-Opener-Policy: same-origin`, `403` SSRF rejections (`169.254.169.254`, `127.0.0.1`, `evil.example.com`), `403` Turnstile fail-closed, `503` disabled voice endpoint, `200` `/api/fx` (`ECB · Frankfurter`), and `200` C16 Demo barcode SSE zero-match.
+- **Not Run (Environment Scope):**
+  - `Playwright WebKit (iPhone 14)`: `NOT RUN — webkit binary not present in container (/ms-playwright contains chromium_headless_shell-1247 only; runs in GitHub Actions CI)`.
+  - `Cloudflare Workers / GitHub Actions remote deploy & Lighthouse CI`: `NOT RUN — requires owner Cloudflare account, KV namespace ID, and GitHub repository dashboard linking`.
+
+## Entry #004 — 2026-12-18 — End-to-End Adapter Wiring, OCR/ZXing Fallbacks & Lighthouse CI Verification
+- **Gap Closures Completed:**
+  - `worker/routes/search.ts`: Wired `applySpotRefreshToListings` (`spotRefreshWithBrowserRun` + `convertToZar` + `landedCost` recalculation & re-sort) gated behind `ENABLE_BROWSER_RUN === 'true'` and request subrequest budgets; unit-tested in `tests/connectors.policy.test.ts` (zero fetches when disabled, live recalculation + re-sort when enabled).
+  - `src/components/PhotoCropModal.tsx` & `src/App.tsx`: Wired `extractSleeveTextOcr` (`tesseract.js`) with a bounded 1200ms timeout and cleanup into `PhotoCropModal`, forwarding `ocrHint` as `text` into `POST /api/identify` (`kind: 'photo'`).
+  - `src/lib/barcode.ts`: Extracted `decodeWithZxingBrowser` so `@zxing/browser` pure-JS `BrowserMultiFormatReader` fallback runs whenever `barcode-detector` throws OR returns no valid barcode hit.
+  - `vite.config.ts`: Added `react-router`, `@tanstack/react-query`, `dexie`, `zustand`, `barcode-detector`, `@zxing/browser`, and `tesseract.js` to `optimizeDeps.include` so lazy imports cannot trigger runtime dep-cache re-bundling when `DISABLE_HMR=true`.
+  - `src/pages/Results.tsx`: Trimmed formatting to `298` lines so all files across `src/`, `worker/`, and `shared/` are strictly `<= 300` lines.
+  - `server.ts`, `src/lib/store.ts`, `src/main.tsx` (Live Preview Iframe Sad-Face Fix): Identified root cause of AI Studio preview panel showing blocked sad-face page (`chrome-error://chromewebdata/`): `server.ts` inherited `frame-ancestors 'none'` and `Cross-Origin-Opener-Policy: same-origin` from standalone Cloudflare Worker CSP constants on both dev and preview builds. Updated `server.ts` to permit `frame-ancestors 'self' https: http://localhost:* http://127.0.0.1:*` and `Cross-Origin-Opener-Policy: same-origin-allow-popups` (plus dev WebSocket `connect-src` and plain-HTTP `upgrade-insecure-requests` stripping), while preserving strict `frame-ancestors 'none'` in `public/_headers` and `worker/lib/security.ts` for Cloudflare Workers production deployment. Wrapped `localStorage` access in `safeLocalStorage` and `registerSW` error callback for restricted iframe sandboxes.
+- **Final Verified Checks:**
+  - `npm run sync:config`, `audit:config`, `audit:secrets`, `audit:copy`, `typecheck`, `lint`, `format:check`: **PASSED** (0 errors, 0 warnings).
+  - `npm test` (`vitest run`): **8/8 files, 37/37 tests PASSED**.
+  - `npm run build`: **151.32 KB** initial JS gzip (`<= 170 KB`), `inter-latin-400` + `playfair-display-latin-700` `.woff2` `<link rel="preload">` tags verified in `dist/index.html`, Workbox precache `64` entries.
+  - `PLAYWRIGHT_NO_SERVER=1 npx playwright test --project=chromium`: **18/18 tests PASSED** (including cross-origin preview iframe rendering with zero console/page errors).
+  - `npx @lhci/cli collect --staticDistDir=./dist` + `assert`: **PASSED** (`Performance: 0.98`, `Accessibility: 1.00`, `Best Practices: 0.96`, `SEO: 1.00`).
+- **Not Run (Environment Scope):**
+  - `Playwright WebKit (iPhone 14)`: `NOT RUN — webkit binary not present in container (/ms-playwright contains chromium_headless_shell-1247 only; configured for CI)`.
+  - `Cloudflare Workers / GitHub Actions remote deployment`: `NOT RUN — requires owner Cloudflare account, KV namespace ID, and GitHub repository dashboard linking`.

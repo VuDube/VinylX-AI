@@ -71,6 +71,13 @@ export type SseEvent =
   | { type: 'fingerprint'; fingerprint: FingerprintData; cached?: boolean }
   | { type: 'listing'; listing: ListingData }
   | { type: 'excluded'; listing: ListingData; reason: string }
-  | { type: 'progress'; message: string; scanJobId?: string; degraded?: boolean; checked?: number; total?: number }
+  | {
+      type: 'progress';
+      message: string;
+      scanJobId?: string;
+      degraded?: boolean;
+      checked?: number;
+      total?: number;
+    }
   | { type: 'done'; total: number; hidden: number; scanJobId?: string }
   | { type: 'error'; message: string };

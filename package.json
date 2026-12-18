@@ -7,17 +7,22 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "dev": "tsx server.ts",
+    "dev": "node scripts/sync-config.mjs && tsx server.ts",
     "start": "node server.ts",
-    "build": "vite build",
+    "sync:config": "node scripts/sync-config.mjs",
+    "build": "node scripts/sync-config.mjs && NODE_ENV=production vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "typecheck": "tsc --noEmit",
-    "lint": "tsc --noEmit",
+    "lint": "eslint .",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"shared/**/*.ts\" \"worker/**/*.ts\"",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "audit:copy": "node scripts/copy-audit.mjs",
     "audit:secrets": "node scripts/secret-scan.mjs",
-    "audit:config": "node scripts/config-audit.mjs"
+    "audit:config": "node scripts/config-audit.mjs",
+    "lhci": "lhci autorun",
+    "deploy": "wrangler deploy"
   },
   "dependencies": {
     "@cloudflare/workers-types": "^5.20261216.1",
@@ -52,14 +57,27 @@
     "zustand": "5.1.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^10.0.1",
+    "@lhci/cli": "^0.18.0",
+    "@playwright/test": "^1.66.1",
+    "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.25.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "@typescript/native": "npm:typescript@^7.0.2",
+    "typescript-eslint": "^8.76.0",
+    "wrangler": "^4.176.0"
   }
 }

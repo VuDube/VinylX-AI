@@ -87,7 +87,10 @@ export async function lookupMusicBrainzByBarcode(
 ): Promise<{ count: number; match: FingerprintData | null }> {
   const clean = barcode.replace(/\D/g, '');
   const cacheKey = `mb:barcode:${clean}`;
-  const cached = await cacheGetJson<{ count: number; match: FingerprintData | null }>(cacheKey, budget);
+  const cached = await cacheGetJson<{ count: number; match: FingerprintData | null }>(
+    cacheKey,
+    budget,
+  );
   if (cached) return cached;
 
   await waitForMbRateSlot(env);
@@ -101,8 +104,9 @@ export async function lookupMusicBrainzByBarcode(
 
   // Prefer explicit Vinyl release if multiple pressings share barcode
   const vinylRel =
-    data.releases.find((r) => (r.media ?? []).some((m) => /vinyl|lp|12"|7"/i.test(m.format ?? ''))) ??
-    data.releases[0];
+    data.releases.find((r) =>
+      (r.media ?? []).some((m) => /vinyl|lp|12"|7"/i.test(m.format ?? '')),
+    ) ?? data.releases[0];
   const result = {
     count: data.count ?? data.releases.length,
     match: vinylRel ? mapMbRelease(vinylRel, clean) : null,

@@ -1,18 +1,13 @@
-import React, { lazy, Suspense } from 'react';
+import { Suspense, lazy } from 'react';
 import { createBrowserRouter } from 'react-router';
 import App from './App';
+import { RouteFallback } from './components/Skeletons';
 import { Home } from './pages/Home';
+import { Saved } from './pages/Saved';
+import { Settings } from './pages/Settings';
 
 const Results = lazy(() => import('./pages/Results').then((m) => ({ default: m.Results })));
 const RecordPage = lazy(() => import('./pages/Record').then((m) => ({ default: m.RecordPage })));
-const Saved = lazy(() => import('./pages/Saved').then((m) => ({ default: m.Saved })));
-const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
-
-const RouteFallback: React.FC = () => (
-  <div className="mx-auto max-w-7xl px-4 py-12">
-    <div className="h-8 w-48 animate-pulse rounded bg-card" />
-  </div>
-);
 
 export const router = createBrowserRouter([
   {
@@ -36,22 +31,8 @@ export const router = createBrowserRouter([
           </Suspense>
         ),
       },
-      {
-        path: 'saved',
-        element: (
-          <Suspense fallback={<RouteFallback />}>
-            <Saved />
-          </Suspense>
-        ),
-      },
-      {
-        path: 'settings',
-        element: (
-          <Suspense fallback={<RouteFallback />}>
-            <Settings />
-          </Suspense>
-        ),
-      },
+      { path: 'saved', element: <Saved /> },
+      { path: 'settings', element: <Settings /> },
     ],
   },
 ]);

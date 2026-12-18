@@ -1,16 +1,16 @@
 import React from 'react';
+import type { CurrencyCode } from '../../shared/types';
 import { COPY } from '../copy';
 import { useAppStore, type ConditionFloor, type SaCity } from '../lib/store';
-import type { CurrencyCode } from '../../shared/types';
 
 const CITIES: SaCity[] = ['Pretoria / Johannesburg', 'Cape Town', 'Durban'];
 const CURRENCIES: CurrencyCode[] = ['ZAR', 'USD', 'EUR', 'GBP', 'AUD'];
 const FLOORS: Array<{ value: ConditionFloor; label: string }> = [
-  { value: 'ANY', label: 'Any Condition' },
-  { value: 'M', label: 'Mint (Sealed) Only' },
-  { value: 'NM', label: 'Near Mint & Up' },
-  { value: 'VG+', label: 'Very Good Plus & Up' },
-  { value: 'VG', label: 'Very Good & Up' },
+  { value: 'ANY', label: COPY.results.conditionAny },
+  { value: 'M', label: COPY.results.conditionMint },
+  { value: 'NM', label: COPY.results.conditionNm },
+  { value: 'VG+', label: COPY.results.conditionVgPlus },
+  { value: 'VG', label: COPY.results.conditionVg },
 ];
 
 export const Settings: React.FC = () => {
@@ -49,7 +49,7 @@ export const Settings: React.FC = () => {
               id="pref-currency"
               value={store.currency}
               onChange={(e) => store.setCurrency(e.target.value as CurrencyCode)}
-              className="mt-2 min-h-[44px] w-full rounded-md border border-input bg-secondary px-3 text-sm font-mono text-foreground cursor-pointer"
+              className="mt-2 min-h-[44px] w-full rounded-md border border-input bg-secondary px-3 font-mono text-sm text-foreground cursor-pointer"
             >
               {CURRENCIES.map((c) => (
                 <option key={c} value={c}>
@@ -78,7 +78,7 @@ export const Settings: React.FC = () => {
           </div>
         </div>
 
-        <div className="border-t border-border pt-5 space-y-4">
+        <div className="space-y-4 border-t border-border pt-5">
           <label className="flex min-h-[44px] items-center justify-between gap-4 cursor-pointer">
             <span className="text-sm font-medium text-foreground">
               {COPY.settings.vatToggleLabel}

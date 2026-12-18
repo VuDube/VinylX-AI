@@ -3,6 +3,7 @@ import { Camera, Flashlight, ImagePlus, X } from 'lucide-react';
 import { DEMO_FIXTURE_EAN } from '../../shared/ean';
 import { COPY } from '../copy';
 import { decodeBarcodeFromBlob, decodeBarcodeFromVideoFrame } from '../lib/barcode';
+import { useModalA11y } from '../lib/useModalA11y';
 
 interface ScannerOverlayProps {
   open: boolean;
@@ -18,14 +19,17 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
   onCapturedSleeve,
 }) => {
   const [mode, setMode] = useState<'barcode' | 'cover'>('barcode');
-  const [statusMessage, setStatusMessage] = useState('Align barcode inside the gold frame');
+  const [statusMessage, setStatusMessage] = useState<string>(COPY.scanner.alignHint);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
+
+  useModalA11y(open, dialogRef, onClose);
 
   useEffect(() => {
     if (!open) return;
@@ -35,7 +39,7 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
     const startCamera = async () => {
       setCameraError(null);
       if (!navigator.mediaDevices?.getUserMedia) {
-        setCameraError('Camera access is unavailable in this browser. Upload an image instead.');
+        setCameraError(COPY.scanner.cameraUnavailable);
         return;
       }
       try {
@@ -61,7 +65,7 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
             if (videoRef.current.readyState >= 2) {
               const hit = await decodeBarcodeFromVideoFrame(videoRef.current);
               if (hit && active) {
-                setStatusMessage(`Detected barcode ${hit.rawValue}`);
+                setStatusMessage(`${COPY.scanner.detectedPrefix} ${hit.rawValue}`);
                 onDetectedBarcode(hit.rawValue);
                 return;
               }
@@ -71,25 +75,19 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
           timer = window.setTimeout(tick, 500);
         }
       } catch {
-        setCameraError('Camera permission was denied or unavailable. Upload a sleeve photo below.');
+        setCameraError(COPY.scanner.cameraDenied);
       }
     };
 
-    startCamera();
-
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
+    void startCamera();
 
     return () => {
       active = false;
-      window.removeEventListener('keydown', onKey);
       if (timer) window.clearTimeout(timer);
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     };
-  }, [open, mode, onClose, onDetectedBarcode]);
+  }, [open, mode, onDetectedBarcode]);
 
   if (!open) return null;
 
@@ -129,7 +127,7 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
     if (mode === 'barcode') {
       const hit = await decodeBarcodeFromBlob(file);
       if (hit) {
-        setStatusMessage(`Detected barcode ${hit.rawValue}`);
+        setStatusMessage(`${COPY.scanner.detectedPrefix} ${hit.rawValue}`);
         onDetectedBarcode(hit.rawValue);
         return;
       }
@@ -139,6 +137,7 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-50 flex flex-col justify-between bg-background/95 p-4 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
@@ -155,7 +154,9 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
               onClick={handleToggleTorch}
               aria-label={COPY.scanner.torch}
               className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border ${
-                torchOn ? 'border-primary bg-accent text-primary' : 'border-border bg-card text-foreground'
+                torchOn
+                  ? 'border-primary bg-accent text-primary'
+                  : 'border-border bg-card text-foreground'
               } cursor-pointer`}
             >
               <Flashlight className="h-5 w-5" />
@@ -164,7 +165,7 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close scanner"
+            aria-label={COPY.scanner.closeAria}
             className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-border bg-card text-foreground cursor-pointer"
           >
             <X className="h-5 w-5" />
@@ -183,7 +184,6 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
             <video ref={videoRef} playsInline muted className="h-full w-full object-cover" />
           )}
 
-          {/* Gold reticle overlay */}
           <div className="pointer-events-none absolute inset-6 rounded-md border-2 border-primary/70">
             <div className="scanline-pulse absolute left-2 right-2 top-1/2 h-0.5 bg-primary shadow-[0_0_10px_#D1A84B]" />
           </div>
@@ -198,7 +198,7 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
             type="button"
             onClick={() => {
               setMode('barcode');
-              setStatusMessage('Align barcode inside the gold frame');
+              setStatusMessage(COPY.scanner.alignHint);
             }}
             className={`min-h-[44px] rounded-md px-4 text-xs font-semibold cursor-pointer ${
               mode === 'barcode' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
@@ -228,7 +228,7 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
             onClick={handleCaptureCover}
             className="min-h-[48px] w-full rounded-md bg-primary text-sm font-semibold text-primary-foreground cursor-pointer"
           >
-            Capture Sleeve Photo
+            {COPY.scanner.captureCover}
           </button>
         )}
 
@@ -256,6 +256,7 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
           ref={galleryRef}
           type="file"
           accept="image/*"
+          aria-label={COPY.scanner.galleryFallback}
           className="sr-only"
           onChange={(e) => {
             const file = e.target.files?.[0];

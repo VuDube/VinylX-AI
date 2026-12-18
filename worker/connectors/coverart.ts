@@ -4,7 +4,10 @@ export function buildImageProxyUrl(externalUrl: string): string {
   return `/api/img?u=${encodeURIComponent(externalUrl)}`;
 }
 
-export async function resolveCoverArtUrl(mbid: string | null | undefined, budget?: RequestBudget): Promise<string | null> {
+export async function resolveCoverArtUrl(
+  mbid: string | null | undefined,
+  budget?: RequestBudget,
+): Promise<string | null> {
   if (!mbid) return null;
   const target = `https://coverartarchive.org/release/${encodeURIComponent(mbid)}/front-500`;
   if (budget && !consumeSubrequest(budget)) return null;

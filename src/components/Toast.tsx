@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
+import { COPY } from '../copy';
 import { useAppStore } from '../lib/store';
 
 export const ToastStack: React.FC = () => {
@@ -38,7 +39,7 @@ export const ToastStack: React.FC = () => {
             <button
               type="button"
               onClick={() => dismissToast(toast.id)}
-              aria-label="Dismiss message"
+              aria-label={COPY.common.dismissAria}
               className="flex min-h-[44px] min-w-[44px] -mr-2 items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
             >
               <X className="h-4 w-4" />

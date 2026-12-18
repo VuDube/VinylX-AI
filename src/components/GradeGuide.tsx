@@ -1,7 +1,8 @@
-import React, { useEffect } from 'react';
+import React, { useRef } from 'react';
 import { X } from 'lucide-react';
 import { GRADE_GUIDE_ENTRIES } from '../../shared/grades';
 import { COPY } from '../copy';
+import { useModalA11y } from '../lib/useModalA11y';
 
 interface GradeGuideProps {
   open: boolean;
@@ -9,14 +10,8 @@ interface GradeGuideProps {
 }
 
 export const GradeGuide: React.FC<GradeGuideProps> = ({ open, onClose }) => {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useModalA11y(open, panelRef, onClose);
 
   if (!open) return null;
 
@@ -30,7 +25,10 @@ export const GradeGuide: React.FC<GradeGuideProps> = ({ open, onClose }) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-lg border border-border bg-card p-6">
+      <div
+        ref={panelRef}
+        className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-lg border border-border bg-card p-6"
+      >
         <div className="flex items-center justify-between border-b border-border pb-3">
           <h2 id="grade-guide-title" className="font-display text-xl font-bold text-foreground">
             {COPY.nav.grades}
@@ -38,7 +36,7 @@ export const GradeGuide: React.FC<GradeGuideProps> = ({ open, onClose }) => {
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close grade guide"
+            aria-label={COPY.nav.closeGradesAria}
             className="flex min-h-[44px] min-w-[44px] -mr-2 items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
           >
             <X className="h-5 w-5" />
@@ -54,7 +52,9 @@ export const GradeGuide: React.FC<GradeGuideProps> = ({ open, onClose }) => {
                 </span>
                 <h3 className="text-sm font-semibold text-foreground">{entry.title}</h3>
               </div>
-              <p className="mt-1.5 text-sm text-muted-foreground leading-relaxed">{entry.summary}</p>
+              <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+                {entry.summary}
+              </p>
             </div>
           ))}
         </div>

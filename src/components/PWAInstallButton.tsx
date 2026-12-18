@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import { COPY } from '../copy';
+import { useModalA11y } from '../lib/useModalA11y';
 import { usePWAInstall } from '../lib/usePWAInstall';
 
 interface PWAInstallButtonProps {
@@ -10,6 +11,9 @@ interface PWAInstallButtonProps {
 export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = false }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useModalA11y(showIOSGuide, dialogRef, () => setShowIOSGuide(false));
 
   if (isInstalled) return null;
 
@@ -48,22 +52,28 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
             aria-modal="true"
             aria-label={COPY.nav.install}
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setShowIOSGuide(false);
+            }}
           >
-            <div className="w-full max-w-sm rounded-lg border border-border bg-card p-6 text-left">
+            <div
+              ref={dialogRef}
+              className="w-full max-w-sm rounded-lg border border-border bg-card p-6 text-left"
+            >
               <h3 className="font-display text-lg font-semibold text-foreground">
-                Install VinylX-AI on iPhone or iPad
+                {COPY.nav.iosInstallTitle}
               </h3>
-              <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                1. Tap the Share button in Safari.
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                {COPY.nav.iosInstallStep1}
                 <br />
-                2. Scroll down and select Add to Home Screen.
+                {COPY.nav.iosInstallStep2}
               </p>
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
                 className="mt-4 min-h-[44px] w-full rounded-md bg-primary text-sm font-semibold text-primary-foreground cursor-pointer"
               >
-                Close
+                {COPY.nav.close}
               </button>
             </div>
           </div>

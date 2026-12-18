@@ -10,7 +10,9 @@ function ensureWorker(): Worker | null {
     workerInstance = new Worker(new URL('./search-worker.ts', import.meta.url), {
       type: 'module',
     });
-    workerInstance.onmessage = (ev: MessageEvent<{ type: string; id?: number; results?: OfflineCatalogEntry[] }>) => {
+    workerInstance.onmessage = (
+      ev: MessageEvent<{ type: string; id?: number; results?: OfflineCatalogEntry[] }>,
+    ) => {
       if (ev.data.type === 'results' && ev.data.id !== undefined) {
         const resolver = pending.get(ev.data.id);
         if (resolver) {

@@ -1,6 +1,9 @@
 import { consumeSubrequest, type RequestBudget } from './quota';
 
-const memoryFallbackCache = new Map<string, { body: string; contentType: string; expiresAt: number }>();
+const memoryFallbackCache = new Map<
+  string,
+  { body: string; contentType: string; expiresAt: number }
+>();
 
 function getWorkerCache(): Cache | null {
   try {

@@ -1,6 +1,30 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import type { CurrencyCode, FingerprintData, FxRatesData, ListingData } from '../../shared/types';
+
+const safeLocalStorage: StateStorage = {
+  getItem: (name) => {
+    try {
+      return typeof window !== 'undefined' ? window.localStorage.getItem(name) : null;
+    } catch {
+      return null;
+    }
+  },
+  setItem: (name, value) => {
+    try {
+      if (typeof window !== 'undefined') window.localStorage.setItem(name, value);
+    } catch {
+      // Ignore storage quota or third-party iframe SecurityError
+    }
+  },
+  removeItem: (name) => {
+    try {
+      if (typeof window !== 'undefined') window.localStorage.removeItem(name);
+    } catch {
+      // Ignore storage errors
+    }
+  },
+};
 
 export type SaCity = 'Pretoria / Johannesburg' | 'Cape Town' | 'Durban';
 export type ConditionFloor = 'ANY' | 'M' | 'NM' | 'VG+' | 'VG';
@@ -80,7 +104,8 @@ export const useAppStore = create<VinylStoreState>()(
       setConditionFloor: (conditionFloor) => set({ conditionFloor }),
       setIncludeVat: (includeVat) => set({ includeVat }),
       setConservativeDuty: (conservativeDuty) => set({ conservativeDuty }),
-      setClearanceFeeZar: (clearanceFeeZar) => set({ clearanceFeeZar: Math.max(0, clearanceFeeZar) }),
+      setClearanceFeeZar: (clearanceFeeZar) =>
+        set({ clearanceFeeZar: Math.max(0, clearanceFeeZar) }),
       setShowForwarders: (showForwarders) => set({ showForwarders }),
       setOfflinePreview: (offlinePreview) => set({ offlinePreview }),
       setFx: (fx) => set({ fx }),
@@ -91,11 +116,11 @@ export const useAppStore = create<VinylStoreState>()(
         set((state) => ({
           toasts: [...state.toasts, { id: `${Date.now()}-${Math.random()}`, text, tone }],
         })),
-      dismissToast: (id) =>
-        set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
+      dismissToast: (id) => set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
     }),
     {
       name: 'vinylx-prefs-v1',
+      storage: createJSONStorage(() => safeLocalStorage),
       partialize: (state) => ({
         city: state.city,
         currency: state.currency,

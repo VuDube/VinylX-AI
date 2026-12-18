@@ -56,7 +56,10 @@ async function fetchErApi(budget?: RequestBudget): Promise<FxRatesData | null> {
     headers: { 'User-Agent': 'VinylX-AI/1.0' },
   });
   if (!res.ok) return null;
-  const json = (await res.json()) as { time_last_update_utc?: string; rates?: Record<string, number> };
+  const json = (await res.json()) as {
+    time_last_update_utc?: string;
+    rates?: Record<string, number>;
+  };
   if (!json.rates) return null;
   const dateStr = json.time_last_update_utc
     ? new Date(json.time_last_update_utc).toISOString().slice(0, 10)

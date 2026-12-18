@@ -13,7 +13,10 @@ import { RouterProvider } from 'react-router';
 import { registerSW } from 'virtual:pwa-register';
 import { router } from './router';
 
-registerSW({ immediate: true });
+registerSW({
+  immediate: true,
+  onRegisterError: () => undefined,
+});
 
 const queryClient = new QueryClient({
   defaultOptions: {

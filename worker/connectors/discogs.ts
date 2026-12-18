@@ -37,7 +37,9 @@ export async function searchDiscogsRelease(
       },
     });
     if (!res.ok) return null;
-    const json = (await res.json()) as { results?: Array<{ id: number; uri: string; title: string; year?: string; thumb?: string }> };
+    const json = (await res.json()) as {
+      results?: Array<{ id: number; uri: string; title: string; year?: string; thumb?: string }>;
+    };
     const top = json.results?.[0];
     if (!top) return null;
 
@@ -78,7 +80,11 @@ export async function searchDiscogsRelease(
       ...(rel.lowest_price !== undefined ? { lowest_price_zar: rel.lowest_price } : {}),
       ...(rel.num_for_sale !== undefined ? { num_for_sale: rel.num_for_sale } : {}),
       uri: rel.uri ?? `https://www.discogs.com/release/${rel.id}`,
-      ...(rel.images?.[0]?.uri ? { thumb: rel.images[0].uri } : top.thumb ? { thumb: top.thumb } : {}),
+      ...(rel.images?.[0]?.uri
+        ? { thumb: rel.images[0].uri }
+        : top.thumb
+          ? { thumb: top.thumb }
+          : {}),
       ...(rel.labels ? { labels: rel.labels } : {}),
       ...(rel.tracklist ? { tracklist: rel.tracklist } : {}),
     };

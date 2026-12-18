@@ -27,3 +27,9 @@ export const ListingSkeletonGrid: React.FC<{ count?: number }> = ({ count = 6 })
     </div>
   );
 };
+
+export const RouteFallback: React.FC = () => (
+  <div className="mx-auto max-w-7xl px-4 py-12">
+    <div className="h-8 w-48 animate-pulse rounded bg-card" />
+  </div>
+);

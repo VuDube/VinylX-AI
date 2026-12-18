@@ -1,10 +1,12 @@
-import React, { useEffect } from 'react';
+import React, { useRef, useState } from 'react';
 import { ExternalLink, Package, X } from 'lucide-react';
 import { landedCost } from '../../shared/landed-cost';
 import type { ListingData } from '../../shared/types';
+import { CLIENT_TAX_DEFAULTS } from '../config';
 import { COPY } from '../copy';
 import { formatMoneyFromZar } from '../lib/fx-display';
 import { useAppStore } from '../lib/store';
+import { useModalA11y } from '../lib/useModalA11y';
 
 interface ReceiptSheetProps {
   listing: ListingData | null;
@@ -23,14 +25,11 @@ export const ReceiptSheet: React.FC<ReceiptSheetProps> = ({
   const conservativeDuty = useAppStore((s) => s.conservativeDuty);
   const clearanceFeeZar = useAppStore((s) => s.clearanceFeeZar);
 
-  useEffect(() => {
-    if (!listing) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [listing, onClose]);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const touchStartY = useRef<number | null>(null);
+  const [dragY, setDragY] = useState(0);
+
+  useModalA11y(Boolean(listing), panelRef, onClose);
 
   if (!listing) return null;
 
@@ -38,8 +37,11 @@ export const ReceiptSheet: React.FC<ReceiptSheetProps> = ({
   const liveCalc = landedCost({
     itemZar: listing.price_zar,
     shipZar: listing.shipping_zar ?? 0,
-    dutyRate: conservativeDuty ? 0.05 : 0,
-    vat: includeVat ? 0.15 : 0,
+    dutyRate: conservativeDuty
+      ? CLIENT_TAX_DEFAULTS.conservativeDutyRate
+      : CLIENT_TAX_DEFAULTS.vinylDutyRate,
+    uplift: CLIENT_TAX_DEFAULTS.upliftRate,
+    vat: includeVat ? CLIENT_TAX_DEFAULTS.vatRate : 0,
     clearance: isLocal ? 0 : clearanceFeeZar,
     local: isLocal,
   });
@@ -56,7 +58,32 @@ export const ReceiptSheet: React.FC<ReceiptSheetProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-h-[90vh] overflow-y-auto rounded-t-2xl border-t border-border bg-card p-6 sm:h-full sm:max-h-none sm:max-w-md sm:rounded-none sm:border-l sm:border-t-0">
+      <div
+        ref={panelRef}
+        style={dragY > 0 ? { transform: `translateY(${dragY}px)` } : undefined}
+        onTouchStart={(e) => {
+          touchStartY.current = e.touches[0]?.clientY ?? null;
+        }}
+        onTouchMove={(e) => {
+          if (touchStartY.current === null) return;
+          const delta = (e.touches[0]?.clientY ?? 0) - touchStartY.current;
+          if (delta > 0) setDragY(Math.min(delta, 220));
+        }}
+        onTouchEnd={() => {
+          if (dragY > 90) {
+            setDragY(0);
+            onClose();
+          } else {
+            setDragY(0);
+          }
+          touchStartY.current = null;
+        }}
+        className="w-full max-h-[90vh] overflow-y-auto rounded-t-2xl border-t border-border bg-card p-6 transition-transform sm:h-full sm:max-h-none sm:max-w-md sm:rounded-none sm:border-l sm:border-t-0"
+      >
+        <div
+          className="mx-auto mb-3 h-1 w-10 rounded-full bg-border sm:hidden"
+          aria-hidden="true"
+        />
         <div className="flex items-start justify-between gap-4 border-b border-border pb-4">
           <div>
             <h2 id="receipt-title" className="font-display text-xl font-bold text-foreground">
@@ -69,7 +96,7 @@ export const ReceiptSheet: React.FC<ReceiptSheetProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close breakdown"
+            aria-label={COPY.receipt.closeAria}
             className="flex min-h-[44px] min-w-[44px] -mr-2 -mt-2 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
           >
             <X className="h-5 w-5" />
@@ -86,7 +113,7 @@ export const ReceiptSheet: React.FC<ReceiptSheetProps> = ({
 
           {listing.currency !== 'ZAR' && (
             <p className="font-mono text-xs text-muted-foreground">
-              FX: 1 {listing.currency} = R{fxRateVal.toFixed(4)} · {fx.source} · {fx.date}
+              1 {listing.currency} = R{fxRateVal.toFixed(4)} · {fx.source} · {fx.date}
             </p>
           )}
 
@@ -97,7 +124,7 @@ export const ReceiptSheet: React.FC<ReceiptSheetProps> = ({
             </span>
           </div>
 
-          <div className="border-t border-border pt-3 flex items-center justify-between gap-4">
+          <div className="flex items-center justify-between gap-4 border-t border-border pt-3">
             <span className="text-muted-foreground">{COPY.receipt.customsValue}</span>
             <span className="font-mono tabular-nums text-foreground">
               {formatMoneyFromZar(liveCalc.customs, currency, fx)}
@@ -105,9 +132,7 @@ export const ReceiptSheet: React.FC<ReceiptSheetProps> = ({
           </div>
 
           {liveCalc.regime === 'de_minimis' && (
-            <p className="text-xs text-accent-foreground">
-              De-minimis import regime (under R500 customs value): 20% flat duty + 15% import VAT.
-            </p>
+            <p className="text-xs text-accent-foreground">{COPY.receipt.deMinimisNote}</p>
           )}
 
           <div className="flex items-center justify-between gap-4">
@@ -140,7 +165,7 @@ export const ReceiptSheet: React.FC<ReceiptSheetProps> = ({
             </span>
           </div>
 
-          <div className="border-t border-border pt-4 flex items-baseline justify-between gap-4">
+          <div className="flex items-baseline justify-between gap-4 border-t border-border pt-4">
             <span className="font-semibold text-foreground">{COPY.receipt.totalDoor}</span>
             <span className="font-mono text-2xl font-bold tabular-nums text-primary">
               {formatMoneyFromZar(liveCalc.total, currency, fx)}

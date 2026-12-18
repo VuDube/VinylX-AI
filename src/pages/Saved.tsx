@@ -4,7 +4,7 @@ import { useOutletContext } from 'react-router';
 import { COPY } from '../copy';
 import {
   db,
-  ensurePopularCatalogSeeded,
+  syncPopularCatalogFromShard,
   type OfflineCatalogEntry,
   type PriceAlertItem,
   type SavedCrateItem,
@@ -26,9 +26,19 @@ export const Saved: React.FC = () => {
   const [offlineResults, setOfflineResults] = useState<OfflineCatalogEntry[]>([]);
 
   useEffect(() => {
-    db.savedCrates.orderBy('savedAt').reverse().toArray().then(setCrates).catch(() => undefined);
-    db.alerts.orderBy('createdAt').reverse().toArray().then(setAlerts).catch(() => undefined);
-    ensurePopularCatalogSeeded().then((entries) => {
+    db.savedCrates
+      .orderBy('savedAt')
+      .reverse()
+      .toArray()
+      .then(setCrates)
+      .catch(() => undefined);
+    db.alerts
+      .orderBy('createdAt')
+      .reverse()
+      .toArray()
+      .then(setAlerts)
+      .catch(() => undefined);
+    syncPopularCatalogFromShard().then((entries) => {
       seedOfflineSearchIndex(entries);
       setOfflineResults(entries);
     });
@@ -37,7 +47,10 @@ export const Saved: React.FC = () => {
   useEffect(() => {
     const q = offlineQuery.trim();
     if (!q) {
-      ensurePopularCatalogSeeded().then(setOfflineResults);
+      db.popularCatalog
+        .toArray()
+        .then(setOfflineResults)
+        .catch(() => undefined);
       return;
     }
     queryOfflineSearchIndex(q).then(setOfflineResults);
@@ -51,17 +64,17 @@ export const Saved: React.FC = () => {
   const handleRemoveCrate = async (id: string) => {
     await db.savedCrates.delete(id);
     setCrates((prev) => prev.filter((c) => c.id !== id));
-    pushToast('Removed from saved crate.', 'gold');
+    pushToast(COPY.results.removedToast, 'gold');
   };
 
   const handleRemoveAlert = async (id: string) => {
     await db.alerts.delete(id);
     setAlerts((prev) => prev.filter((a) => a.id !== id));
-    pushToast('Alert deleted.', 'gold');
+    pushToast(COPY.saved.alertDeletedToast, 'gold');
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 space-y-10">
+    <div className="mx-auto max-w-7xl space-y-10 px-4 py-8 sm:px-6">
       <section>
         <h1 className="font-display text-3xl font-bold text-foreground">{COPY.saved.title}</h1>
         <p className="mt-2 text-sm text-muted-foreground">{COPY.settings.privacyNote}</p>
@@ -88,8 +101,8 @@ export const Saved: React.FC = () => {
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs text-primary truncate">{item.artist}</p>
-                    <h2 className="font-semibold text-foreground truncate">{item.title}</h2>
+                    <p className="truncate text-xs text-primary">{item.artist}</p>
+                    <h2 className="truncate font-semibold text-foreground">{item.title}</h2>
                     <p
                       className={`mt-1 text-xs font-medium ${
                         item.availableNow ? 'text-trust' : 'text-muted-foreground'
@@ -101,7 +114,7 @@ export const Saved: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleRemoveCrate(item.id)}
-                    aria-label={`Remove ${item.title}`}
+                    aria-label={item.title}
                     className="flex min-h-[44px] min-w-[44px] -mr-2 -mt-2 items-center justify-center text-muted-foreground hover:text-destructive cursor-pointer"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -110,7 +123,7 @@ export const Saved: React.FC = () => {
 
                 <div className="mt-4 border-t border-border pt-3">
                   <div className="flex justify-between text-xs">
-                    <span className="text-muted-foreground">Target landed cap</span>
+                    <span className="text-muted-foreground">{COPY.saved.targetCap}</span>
                     <span className="font-mono font-semibold tabular-nums text-primary">
                       {formatMoneyFromZar(item.targetZar, currency, fx)}
                     </span>
@@ -121,16 +134,18 @@ export const Saved: React.FC = () => {
                     max={4500}
                     step={50}
                     value={item.targetZar}
-                    aria-label={`Target price for ${item.title}`}
+                    aria-label={item.title}
                     onChange={(e) => handleTargetChange(item, Number(e.target.value))}
                     className="mt-2 w-full accent-primary cursor-pointer"
                   />
                   <button
                     type="button"
-                    onClick={() => runSearch({ kind: 'text', value: `${item.artist} - ${item.title}` })}
+                    onClick={() =>
+                      runSearch({ kind: 'text', value: `${item.artist} - ${item.title}` })
+                    }
                     className="mt-2 min-h-[44px] w-full rounded-md border border-border text-xs font-semibold text-foreground hover:border-primary/50 cursor-pointer"
                   >
-                    Check Live Prices
+                    {COPY.saved.checkLive}
                   </button>
                 </div>
               </article>
@@ -140,29 +155,28 @@ export const Saved: React.FC = () => {
       </section>
 
       <section id="alerts" className="border-t border-border pt-8">
-        <h2 className="font-display text-2xl font-bold text-foreground">Active Alerts</h2>
+        <h2 className="font-display text-2xl font-bold text-foreground">
+          {COPY.saved.activeAlertsHeading}
+        </h2>
         {alerts.length === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">No restock alerts saved yet.</p>
+          <p className="mt-3 text-sm text-muted-foreground">{COPY.saved.noAlerts}</p>
         ) : (
           <div className="mt-4 divide-y divide-border rounded-lg border border-border bg-card">
             {alerts.map((alert) => (
-              <div
-                key={alert.id}
-                className="flex items-center justify-between gap-4 px-4 py-3"
-              >
-                <div className="flex items-center gap-3 min-w-0">
+              <div key={alert.id} className="flex items-center justify-between gap-4 px-4 py-3">
+                <div className="flex min-w-0 items-center gap-3">
                   <Bell className="h-4 w-4 shrink-0 text-primary" />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-foreground">{alert.title}</p>
                     <p className="font-mono text-xs tabular-nums text-muted-foreground">
-                      Max landed budget: {formatMoneyFromZar(alert.maxZar, currency, fx)}
+                      {COPY.saved.maxBudgetPrefix} {formatMoneyFromZar(alert.maxZar, currency, fx)}
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => handleRemoveAlert(alert.id)}
-                  aria-label={`Delete alert for ${alert.title}`}
+                  aria-label={alert.title}
                   className="flex min-h-[44px] min-w-[44px] items-center justify-center text-muted-foreground hover:text-destructive cursor-pointer"
                 >
                   <Trash2 className="h-4 w-4" />
@@ -174,7 +188,9 @@ export const Saved: React.FC = () => {
       </section>
 
       <section className="border-t border-border pt-8">
-        <h2 className="font-display text-2xl font-bold text-foreground">Offline Popular Pressings</h2>
+        <h2 className="font-display text-2xl font-bold text-foreground">
+          {COPY.saved.offlineCatalogHeading}
+        </h2>
         <div className="mt-3 flex min-h-[44px] items-center gap-2 rounded-md border border-input bg-card px-3">
           <Search className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
           <input
@@ -187,25 +203,36 @@ export const Saved: React.FC = () => {
           />
         </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {offlineResults.map((entry) => (
-            <button
-              key={entry.id}
-              type="button"
-              onClick={() => runSearch({ kind: 'text', value: `${entry.artist} - ${entry.title}` })}
-              className="rounded-lg border border-border bg-card p-4 text-left hover:border-primary/50 cursor-pointer"
-            >
-              <p className="text-xs text-primary">{entry.artist}</p>
-              <p className="font-semibold text-foreground">{entry.title}</p>
-              <p className="mt-1 font-mono text-xs text-muted-foreground">
-                {entry.label} · {entry.catalog_no} · {entry.year}
-              </p>
-              <p className="mt-2 font-mono text-sm font-semibold tabular-nums text-foreground">
-                Typical landed: {formatMoneyFromZar(entry.estZar, currency, fx)}
-              </p>
-            </button>
-          ))}
-        </div>
+        {offlineResults.length === 0 ? (
+          <p className="mt-4 text-sm text-muted-foreground">{COPY.saved.offlineCatalogEmpty}</p>
+        ) : (
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {offlineResults.map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                onClick={() =>
+                  runSearch({ kind: 'text', value: `${entry.artist} - ${entry.title}` })
+                }
+                className="rounded-lg border border-border bg-card p-4 text-left hover:border-primary/50 cursor-pointer"
+              >
+                <p className="text-xs text-primary">{entry.artist}</p>
+                <p className="font-semibold text-foreground">{entry.title}</p>
+                <p className="mt-1 font-mono text-xs text-muted-foreground">
+                  {[entry.label, entry.catalog_no, entry.year > 0 ? entry.year : null]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+                {entry.estZar > 0 && (
+                  <p className="mt-2 font-mono text-sm font-semibold tabular-nums text-foreground">
+                    {COPY.saved.typicalLandedPrefix}{' '}
+                    {formatMoneyFromZar(entry.estZar, currency, fx)}
+                  </p>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

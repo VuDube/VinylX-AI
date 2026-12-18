@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { ExternalLink, Disc3 } from 'lucide-react';
-import type { ListingData } from '../../shared/types';
+import { Disc3, ExternalLink } from 'lucide-react';
 import { normalizeGrade } from '../../shared/grades';
+import type { ListingData } from '../../shared/types';
 import { COPY } from '../copy';
 import { formatMoneyFromZar } from '../lib/fx-display';
 import { useAppStore } from '../lib/store';
@@ -52,11 +52,10 @@ export const ListingCard: React.FC<ListingCardProps> = ({ listing, onViewBreakdo
   return (
     <article className="group flex flex-col justify-between rounded-lg border border-border bg-card p-4 transition-colors hover:border-primary/40">
       <div>
-        <div className="relative mb-4 flex items-center justify-center overflow-hidden rounded-md bg-secondary/70 aspect-square">
-          {/* Peeking vinyl disc on hover */}
+        <div className="relative mb-4 flex aspect-square items-center justify-center overflow-hidden rounded-md bg-secondary/70">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute right-2 h-4/5 w-4/5 rounded-full bg-neutral-950 border border-white/10 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-3.5"
+            className="pointer-events-none absolute right-2 h-4/5 w-4/5 rounded-full border border-white/10 bg-neutral-950 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-3.5"
           />
           {listing.image && !imgFailed ? (
             <img
@@ -65,7 +64,7 @@ export const ListingCard: React.FC<ListingCardProps> = ({ listing, onViewBreakdo
               loading="lazy"
               referrerPolicy="no-referrer"
               onError={() => setImgFailed(true)}
-              className="relative z-10 h-full w-full object-cover rounded-md"
+              className="relative z-10 h-full w-full rounded-md object-cover"
             />
           ) : (
             <div className="relative z-10 flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-secondary to-background p-4 text-center">
@@ -82,13 +81,13 @@ export const ListingCard: React.FC<ListingCardProps> = ({ listing, onViewBreakdo
         </div>
 
         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span className="font-medium text-foreground truncate">{listing.store}</span>
+          <span className="truncate font-medium text-foreground">{listing.store}</span>
           <span className="shrink-0">
             {COUNTRY_LABELS[listing.store_country] ?? listing.store_country}
           </span>
         </div>
 
-        <h3 className="mt-1.5 line-clamp-2 text-sm font-semibold text-foreground leading-snug">
+        <h3 className="mt-1.5 line-clamp-2 text-sm font-semibold leading-snug text-foreground">
           {listing.title}
         </h3>
 
@@ -112,9 +111,11 @@ export const ListingCard: React.FC<ListingCardProps> = ({ listing, onViewBreakdo
         </div>
 
         <p className="mt-1 font-mono text-xs tabular-nums text-muted-foreground">
-          {formatMoneyFromZar(listing.price_zar, currency, fx)} +{' '}
-          {formatMoneyFromZar(listing.shipping_zar ?? 0, currency, fx)} +{' '}
-          {formatMoneyFromZar(taxEstimate, currency, fx)} est. tax
+          {formatMoneyFromZar(listing.price_zar, currency, fx)}
+          {' + '}
+          {formatMoneyFromZar(listing.shipping_zar ?? 0, currency, fx)}
+          {' + '}
+          {formatMoneyFromZar(taxEstimate, currency, fx)} {COPY.results.estTaxSuffix}
         </p>
 
         <div className="mt-3 grid grid-cols-2 gap-2">

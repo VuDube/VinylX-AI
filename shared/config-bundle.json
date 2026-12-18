@@ -1,0 +1,269 @@
+{
+  "stores": [
+    {
+      "id": "afrosynth",
+      "name": "Afrosynth Records",
+      "base_url": "https://www.afrosynth.co.za",
+      "country": "ZA",
+      "platform": "custom",
+      "status": "unknown",
+      "ships_to_za": "yes",
+      "shipping_flat_zar": 95,
+      "default_currency": "ZAR",
+      "default_shipping_orig": 95,
+      "rate_limit_rps": 0.5,
+      "robots_checked_at": null,
+      "notes": "Johannesburg specialist South African vinyl shop; products.json returned 404 in baseline probe (custom/link-out)"
+    },
+    {
+      "id": "mr-vinyl",
+      "name": "Mr Vinyl",
+      "base_url": "https://mrvinyl.co.za",
+      "country": "ZA",
+      "platform": "custom",
+      "status": "unknown",
+      "ships_to_za": "yes",
+      "shipping_flat_zar": 99,
+      "default_currency": "ZAR",
+      "default_shipping_orig": 99,
+      "rate_limit_rps": 0.5,
+      "robots_checked_at": null,
+      "notes": "Johannesburg retail store; products.json returned 404 in baseline probe"
+    },
+    {
+      "id": "record-mad",
+      "name": "Record Mad",
+      "base_url": "https://recordmad.co.za",
+      "country": "ZA",
+      "platform": "woo",
+      "status": "unknown",
+      "ships_to_za": "yes",
+      "shipping_flat_zar": 100,
+      "default_currency": "ZAR",
+      "default_shipping_orig": 100,
+      "rate_limit_rps": 0.5,
+      "robots_checked_at": null,
+      "notes": "Cape Town specialist vinyl store; verify Woo Store API via detect-platform"
+    },
+    {
+      "id": "turntable-lab",
+      "name": "Turntable Lab",
+      "base_url": "https://www.turntablelab.com",
+      "country": "US",
+      "platform": "shopify",
+      "status": "unknown",
+      "ships_to_za": "unknown",
+      "shipping_flat_zar": null,
+      "default_currency": "USD",
+      "default_shipping_orig": 28,
+      "rate_limit_rps": 0.5,
+      "robots_checked_at": null,
+      "notes": "US Shopify storefront candidate; baseline probe observed 429 on bulk products.json"
+    },
+    {
+      "id": "stranger-than-paradise",
+      "name": "Stranger Than Paradise",
+      "base_url": "https://www.strangerthanparadiserecords.com",
+      "country": "GB",
+      "platform": "shopify",
+      "status": "unknown",
+      "ships_to_za": "unknown",
+      "shipping_flat_zar": null,
+      "default_currency": "GBP",
+      "default_shipping_orig": 18,
+      "rate_limit_rps": 0.5,
+      "robots_checked_at": null,
+      "notes": "London UK Shopify storefront candidate"
+    },
+    {
+      "id": "honest-jons",
+      "name": "Honest Jon's",
+      "base_url": "https://honestjons.com",
+      "country": "GB",
+      "platform": "custom",
+      "status": "unknown",
+      "ships_to_za": "unknown",
+      "shipping_flat_zar": null,
+      "default_currency": "GBP",
+      "default_shipping_orig": 16,
+      "rate_limit_rps": 0.5,
+      "robots_checked_at": null,
+      "notes": "London UK independent specialist candidate"
+    },
+    {
+      "id": "rough-trade",
+      "name": "Rough Trade",
+      "base_url": "https://www.roughtrade.com",
+      "country": "GB",
+      "platform": "custom",
+      "status": "unknown",
+      "ships_to_za": "unknown",
+      "shipping_flat_zar": null,
+      "default_currency": "GBP",
+      "default_shipping_orig": 20,
+      "rate_limit_rps": 0.5,
+      "robots_checked_at": null,
+      "notes": "UK/US independent record store; baseline probe observed 403 WAF"
+    },
+    {
+      "id": "norman-records",
+      "name": "Norman Records",
+      "base_url": "https://www.normanrecords.com",
+      "country": "GB",
+      "platform": "custom",
+      "status": "unknown",
+      "ships_to_za": "unknown",
+      "shipping_flat_zar": null,
+      "default_currency": "GBP",
+      "default_shipping_orig": 18,
+      "rate_limit_rps": 0.5,
+      "robots_checked_at": null,
+      "notes": "Leeds UK store; baseline probe observed 403"
+    },
+    {
+      "id": "hhv",
+      "name": "HHV Records",
+      "base_url": "https://www.hhv.de",
+      "country": "DE",
+      "platform": "custom",
+      "status": "unknown",
+      "ships_to_za": "unknown",
+      "shipping_flat_zar": null,
+      "default_currency": "EUR",
+      "default_shipping_orig": 22,
+      "rate_limit_rps": 0.5,
+      "robots_checked_at": null,
+      "notes": "Berlin Germany vinyl retailer; EU hub friendly"
+    },
+    {
+      "id": "juno-records",
+      "name": "Juno Records",
+      "base_url": "https://www.juno.co.uk",
+      "country": "GB",
+      "platform": "custom",
+      "status": "unknown",
+      "ships_to_za": "unknown",
+      "shipping_flat_zar": null,
+      "default_currency": "GBP",
+      "default_shipping_orig": 18,
+      "rate_limit_rps": 0.5,
+      "robots_checked_at": null,
+      "notes": "UK electronic & broken beat specialist"
+    },
+    {
+      "id": "bandcamp-linkout",
+      "name": "Bandcamp",
+      "base_url": "https://bandcamp.com",
+      "country": "US",
+      "platform": "linkout",
+      "status": "ok",
+      "ships_to_za": "unknown",
+      "shipping_flat_zar": null,
+      "default_currency": "USD",
+      "default_shipping_orig": 18,
+      "rate_limit_rps": 0.5,
+      "robots_checked_at": null,
+      "notes": "Direct label link-out"
+    },
+    {
+      "id": "discogs-marketplace",
+      "name": "Discogs Marketplace",
+      "base_url": "https://www.discogs.com",
+      "country": "US",
+      "platform": "linkout",
+      "status": "ok",
+      "ships_to_za": "unknown",
+      "shipping_flat_zar": null,
+      "default_currency": "USD",
+      "default_shipping_orig": 22,
+      "rate_limit_rps": 1,
+      "robots_checked_at": null,
+      "notes": "API metadata + direct release link-out only (no marketplace scraping per C8)"
+    }
+  ],
+  "forwarders": {
+    "packed_weight_kg": {
+      "single_lp": 0.45,
+      "double_lp": 0.75
+    },
+    "hubs": {
+      "aramex_global_shopper": {
+        "name": "Aramex Global Shopper",
+        "countries": 26,
+        "membership_usd_per_year": 45,
+        "rate_usd_per_kg": {
+          "US": 9,
+          "UK": 11,
+          "DE": 12,
+          "IT": 12,
+          "AU": 14,
+          "JP": 13
+        },
+        "transit_days": {
+          "US": [
+            7,
+            14
+          ],
+          "UK": [
+            5,
+            10
+          ],
+          "DE": [
+            6,
+            12
+          ],
+          "IT": [
+            7,
+            14
+          ],
+          "AU": [
+            10,
+            18
+          ],
+          "JP": [
+            8,
+            16
+          ]
+        }
+      },
+      "myus": {
+        "name": "MyUS",
+        "membership": "free_tier_exists",
+        "verify": true
+      },
+      "stackry": {
+        "name": "Stackry",
+        "membership": "free_tier_exists",
+        "verify": true
+      },
+      "forward2me": {
+        "name": "Forward2Me",
+        "membership": "pay_per_ship",
+        "verify": true
+      }
+    },
+    "local_sa": {
+      "pudo": {
+        "locker_to_locker_from_zar": 60,
+        "size_L_zar": 109
+      },
+      "courier_guy": {
+        "economy_from_zar": 85
+      }
+    },
+    "clearance_fee_default_zar": 150
+  },
+  "tax": {
+    "vat_rate": 0.15,
+    "uplift_rate": 0.1,
+    "vinyl_duty_rate": 0,
+    "conservative_duty_buffer": 0.05,
+    "clearance_fee_default_zar": 150,
+    "de_minimis": {
+      "threshold_zar": 500,
+      "flat_duty_rate": 0.2,
+      "effective_date": "2024-09-01",
+      "notes": "SARS interim de-minimis 20% flat duty + 15% VAT on <= R500 customs value; all figures are estimates."
+    }
+  }
+}

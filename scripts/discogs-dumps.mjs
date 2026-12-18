@@ -13,7 +13,6 @@ export async function parseDiscogsXmlStream(xmlReadable, maxRecords = Infinity) 
   const buckets = new Map();
   const popular = [];
 
-  let currentTag = '';
   let inRelease = false;
   let inArtists = false;
   let inLabels = false;
@@ -26,7 +25,6 @@ export async function parseDiscogsXmlStream(xmlReadable, maxRecords = Infinity) 
   let cur = null;
 
   parser.on('opentag', (node) => {
-    currentTag = node.name;
     textBuf = '';
     if (node.name === 'release') {
       inRelease = true;

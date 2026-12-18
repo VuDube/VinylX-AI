@@ -1,19 +1,24 @@
 import { describe, expect, it } from 'vitest';
+import type { KVNamespaceLike } from '../worker/env';
 import { runPooled } from '../worker/lib/pool';
 import {
   canContinueOptional,
+  computeActualNeurons,
   consumeSubrequest,
   createRequestBudget,
   QuotaGovernor,
 } from '../worker/lib/quota';
-import type { KVNamespaceLike } from '../worker/env';
+import { coarseIpHash } from '../worker/lib/security';
 
 class MockKv implements KVNamespaceLike {
   readonly data = new Map<string, string>();
-  async get<T = unknown>(key: string, options?: { type?: string } | 'text' | 'json'): Promise<T | null> {
+  async get<T = unknown>(
+    key: string,
+    options?: { type?: string } | 'text' | 'json',
+  ): Promise<T | null> {
     const val = this.data.get(key);
     if (val === undefined) return null;
-    const mode = typeof options === 'string' ? options : options?.type ?? 'text';
+    const mode = typeof options === 'string' ? options : (options?.type ?? 'text');
     return (mode === 'json' ? JSON.parse(val) : val) as T;
   }
   async put(key: string, value: string): Promise<void> {
@@ -63,7 +68,7 @@ describe('Quota governor & budget enforcement (C4 / C13)', () => {
     expect(await gov.canWriteKv(kv, true, day)).toBe(false);
   });
 
-  it('blocks AI calls when neurons reach 9500 soft cap', async () => {
+  it('blocks AI calls when neurons reach 9500 soft cap and computes actual token neurons', async () => {
     const kv = new MockKv();
     const gov = new QuotaGovernor();
     const day = '2026-12-17';
@@ -71,19 +76,32 @@ describe('Quota governor & budget enforcement (C4 / C13)', () => {
 
     expect(await gov.canSpendNeurons(kv, 52.27, day)).toBe(false);
     expect(await gov.canSpendNeurons(kv, 8.27, day)).toBe(true);
+
+    const exact = computeActualNeurons('@cf/qwen/qwen3-30b-a3b-fp8', {
+      prompt_tokens: 1000,
+      completion_tokens: 200,
+    });
+    expect(exact).toBe(10.72);
+    expect(computeActualNeurons('@cf/openai/whisper-large-v3-turbo')).toBe(46.63);
   });
 
-  it('enforces deep-scan per-IP cap (3/day) and global cap (50/day)', async () => {
+  it('enforces deep-scan per-IP cap (3/day) and global cap (50/day) using coarse IP hash', async () => {
     const kv = new MockKv();
     const gov = new QuotaGovernor();
     const day = '2026-12-17';
-    await kv.put(`budget:${day}:scans`, '10');
-    await kv.put(`budget:${day}:scanip:ip1`, '3');
+    const ipHash1 = await coarseIpHash('198.51.100.42', day);
+    const ipHash2 = await coarseIpHash('198.51.100.99', day);
 
-    expect(await gov.canDispatchDeepScan(kv, 'ip1', day)).toBe(false);
-    expect(await gov.canDispatchDeepScan(kv, 'ip2', day)).toBe(true);
+    expect(ipHash1).not.toContain('198.51.100.42');
+    expect(ipHash1).toMatch(/^[0-9a-f]{16}$/);
+
+    await kv.put(`budget:${day}:scans`, '10');
+    await kv.put(`budget:${day}:scanip:${ipHash1}`, '3');
+
+    expect(await gov.canDispatchDeepScan(kv, ipHash1, day)).toBe(false);
+    expect(await gov.canDispatchDeepScan(kv, ipHash2, day)).toBe(true);
 
     await kv.put(`budget:${day}:scans`, '50');
-    expect(await gov.canDispatchDeepScan(kv, 'ip2', day)).toBe(false);
+    expect(await gov.canDispatchDeepScan(kv, ipHash2, day)).toBe(false);
   });
 });

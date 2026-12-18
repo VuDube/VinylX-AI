@@ -9,12 +9,13 @@ async function main() {
   const jobId = process.env.JOB_ID || `scan-${Date.now()}`;
   const query = (process.env.QUERY || '').trim().toLowerCase();
   const fingerprintRaw = process.env.FINGERPRINT || '{}';
-  let fingerprint = {};
-  try {
-    fingerprint = JSON.parse(fingerprintRaw);
-  } catch {
-    fingerprint = {};
-  }
+  const fingerprint = (() => {
+    try {
+      return JSON.parse(fingerprintRaw);
+    } catch {
+      return {};
+    }
+  })();
 
   const cfg = YAML.parse(fs.readFileSync('config/stores.yaml', 'utf8'));
   const stores = Array.isArray(cfg?.stores) ? cfg.stores : [];

@@ -11,7 +11,14 @@ const index = new MiniSearch<OfflineCatalogEntry>({
   },
 });
 
-self.onmessage = (ev: MessageEvent<{ type: 'seed' | 'search'; items?: OfflineCatalogEntry[]; query?: string; id?: number }>) => {
+self.onmessage = (
+  ev: MessageEvent<{
+    type: 'seed' | 'search';
+    items?: OfflineCatalogEntry[];
+    query?: string;
+    id?: number;
+  }>,
+) => {
   const msg = ev.data;
   if (msg.type === 'seed' && msg.items) {
     index.removeAll();

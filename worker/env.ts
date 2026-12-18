@@ -17,7 +17,7 @@ export interface AiBindingLike {
   run(
     model: string,
     inputs: Record<string, unknown>,
-    options?: { gateway?: { id: string } },
+    options?: { gateway?: { id: string; cacheTtl?: number } },
   ): Promise<unknown>;
 }
 
@@ -26,7 +26,7 @@ export interface AssetsBindingLike {
 }
 
 export interface LocalGeminiRunnerInput {
-  kind: 'text' | 'photo';
+  kind: 'text' | 'photo' | 'auditor';
   systemInstruction: string;
   text?: string;
   imageBase64?: string;
@@ -46,6 +46,18 @@ export interface Env {
   TURNSTILE_SECRET_KEY?: string;
   GROQ_API_KEY?: string;
   GEMINI_API_KEY?: string;
+  // Optional flagged adapters (default OFF per AGENTS.md §2)
+  ENABLE_VOICE_SEARCH?: string;
+  EBAY_CLIENT_ID?: string;
+  EBAY_CLIENT_SECRET?: string;
+  EBAY_ENV?: 'production' | 'sandbox';
+  ENABLE_BROWSER_RUN?: string;
+  CLOUDFLARE_ACCOUNT_ID?: string;
+  CLOUDFLARE_API_TOKEN?: string;
+  ENABLE_WEB_PUSH?: string;
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
   // Injected only by local Node preview server (server.ts) so worker/ stays free of Node SDK imports
   LOCAL_GEMINI_RUNNER?: (input: LocalGeminiRunnerInput) => Promise<string | null>;
 }

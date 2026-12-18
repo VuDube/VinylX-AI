@@ -44,7 +44,6 @@ const hits = [];
 function checkText(file, content) {
   const lines = content.split('\n');
   lines.forEach((line, idx) => {
-    // Skip import lines and type/interface declarations
     if (/^\s*(import|export type|interface|type)\b/.test(line)) return;
     const matches = line.match(pattern);
     if (matches) {
@@ -54,8 +53,8 @@ function checkText(file, content) {
 }
 
 if (fs.existsSync('src/copy.ts')) {
-  checkText('src/copy.ts', fs.readFileSync('src/copy.ts', 'utf8'));
   const copyContent = fs.readFileSync('src/copy.ts', 'utf8');
+  checkText('src/copy.ts', copyContent);
   if (!copyContent.includes('All import tax and shipping figures are estimates for comparison.')) {
     hits.push('src/copy.ts: Missing required SARS disclaimer string (C14)');
   }
@@ -72,12 +71,23 @@ for (const file of walk('src')) {
   const lines = content.split('\n');
   lines.forEach((line, idx) => {
     if (/^\s*(import|\/\/|\*)/.test(line)) return;
-    // Extract string literals and JSX text nodes roughly to catch forbidden visible terms
     const literals = line.match(/(["'`])(?:(?=(\\?))\2.)*?\1|>[^<>{}]+</g) ?? [];
     for (const lit of literals) {
       const m = lit.match(pattern);
       if (m) {
         hits.push(`${file}:${idx + 1} -> [${m.join(', ')}] in ${lit.trim()}`);
+      }
+      // Flag raw visible JSX text nodes (>Words Here<) outside allowed brand/symbol tokens
+      if (lit.startsWith('>') && lit.endsWith('<')) {
+        const inner = lit.slice(1, -1).trim();
+        if (
+          inner &&
+          /[A-Za-z]{2,}/.test(inner) &&
+          !/(&&|\|\||===|!==|;|=>)/.test(inner) &&
+          !/^(iTunes|\+|-|R|\$|·|kg)$/i.test(inner)
+        ) {
+          hits.push(`${file}:${idx + 1} -> uncentralized JSX text node "${inner}" (move to src/copy.ts)`);
+        }
       }
     }
   });
@@ -87,4 +97,4 @@ if (hits.length > 0) {
   console.error('COPY AUDIT FAILED:\n' + hits.map((h) => ` - ${h}`).join('\n'));
   process.exit(1);
 }
-console.log('COPY AUDIT PASSED: zero forbidden backend terms in UI copy, SARS & iTunes disclosures verified.');
+console.log('COPY AUDIT PASSED: zero forbidden backend terms, centralized copy.ts UI text, SARS & iTunes disclosures verified.');

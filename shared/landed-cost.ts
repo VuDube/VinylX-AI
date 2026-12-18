@@ -1,11 +1,11 @@
 export interface LandedInput {
   itemZar: number;
   shipZar: number;
-  dutyRate?: number;   // default 0 (vinyl HS 8523.80, SA duty-free)
-  uplift?: number;     // default 0.10 (outside SACU)
-  vat?: number;        // default 0.15
-  clearance?: number;  // default 150 (configurable estimate)
-  local?: boolean;     // SA domestic seller => no import regime
+  dutyRate?: number; // default 0 (vinyl HS 8523.80, SA duty-free)
+  uplift?: number; // default 0.10 (outside SACU)
+  vat?: number; // default 0.15
+  clearance?: number; // default 150 (configurable estimate)
+  local?: boolean; // SA domestic seller => no import regime
 }
 
 export interface LandedResult {
@@ -25,7 +25,7 @@ export function landedCost(i: LandedInput): LandedResult {
     itemZar,
     shipZar,
     dutyRate = 0,
-    uplift = 0.10,
+    uplift = 0.1,
     vat = 0.15,
     clearance = 150,
     local = false,
@@ -45,8 +45,9 @@ export function landedCost(i: LandedInput): LandedResult {
   }
 
   const customs = itemZar + shipZar; // CIF-style: item + all transport to SA border
-  if (customs <= 500) {              // SARS de-minimis (since 1 Sep 2024; 2026 Act)
-    const duty = customs * 0.20;
+  if (customs <= 500) {
+    // SARS de-minimis (since 1 Sep 2024; 2026 Act)
+    const duty = customs * 0.2;
     const importVat = (customs + duty) * vat; // simplified base; labeled estimate
     return {
       regime: 'de_minimis',
@@ -84,7 +85,9 @@ export interface ForwarderEstimateInput {
   clearance?: number;
 }
 
-export function forwarderLandedCost(input: ForwarderEstimateInput): LandedResult & { billableKg: number; intlShipZar: number } {
+export function forwarderLandedCost(
+  input: ForwarderEstimateInput,
+): LandedResult & { billableKg: number; intlShipZar: number } {
   const billableKg = Math.ceil(input.weightKg * 2) / 2;
   const intlShipZar = billableKg * input.hubRateUsdPerKg * input.usdToZar;
   const shipZar = input.originDomesticShipZar + intlShipZar;

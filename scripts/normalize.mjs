@@ -23,9 +23,7 @@ export function normalizeGradeText(raw) {
 
 export function normalizeShopifyProduct(product, store) {
   const title = String(product.title ?? '').trim();
-  const body = String(product.body_html ?? '').replace(/<[^>]+>/g, ' ');
   const tags = Array.isArray(product.tags) ? product.tags.join(' ') : String(product.tags ?? '');
-  const hay = `${title} ${tags} ${body}`;
   if (NON_VINYL_RE.test(title)) {
     return { excluded: true, reason: 'Hidden non-vinyl listing', rawTitle: title };
   }

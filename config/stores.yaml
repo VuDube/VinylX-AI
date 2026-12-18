@@ -7,9 +7,11 @@ stores:
     status: unknown
     ships_to_za: "yes"
     shipping_flat_zar: 95
+    default_currency: ZAR
+    default_shipping_orig: 95
     rate_limit_rps: 0.5
     robots_checked_at: null
-    notes: "Johannesburg specialist South African vinyl shop; capability probe returned 404 on products.json (link-out / custom)"
+    notes: "Johannesburg specialist South African vinyl shop; products.json returned 404 in baseline probe (custom/link-out)"
   - id: mr-vinyl
     name: Mr Vinyl
     base_url: https://mrvinyl.co.za
@@ -18,6 +20,8 @@ stores:
     status: unknown
     ships_to_za: "yes"
     shipping_flat_zar: 99
+    default_currency: ZAR
+    default_shipping_orig: 99
     rate_limit_rps: 0.5
     robots_checked_at: null
     notes: "Johannesburg retail store; products.json returned 404 in baseline probe"
@@ -29,6 +33,8 @@ stores:
     status: unknown
     ships_to_za: "yes"
     shipping_flat_zar: 100
+    default_currency: ZAR
+    default_shipping_orig: 100
     rate_limit_rps: 0.5
     robots_checked_at: null
     notes: "Cape Town specialist vinyl store; verify Woo Store API via detect-platform"
@@ -38,19 +44,49 @@ stores:
     country: US
     platform: shopify
     status: unknown
-    ships_to_za: "yes"
+    ships_to_za: unknown
     shipping_flat_zar: null
+    default_currency: USD
+    default_shipping_orig: 28
     rate_limit_rps: 0.5
     robots_checked_at: null
-    notes: "US Shopify storefront; baseline probe observed 429 on bulk products.json"
+    notes: "US Shopify storefront candidate; baseline probe observed 429 on bulk products.json"
+  - id: stranger-than-paradise
+    name: Stranger Than Paradise
+    base_url: https://www.strangerthanparadiserecords.com
+    country: GB
+    platform: shopify
+    status: unknown
+    ships_to_za: unknown
+    shipping_flat_zar: null
+    default_currency: GBP
+    default_shipping_orig: 18
+    rate_limit_rps: 0.5
+    robots_checked_at: null
+    notes: "London UK Shopify storefront candidate"
+  - id: honest-jons
+    name: Honest Jon's
+    base_url: https://honestjons.com
+    country: GB
+    platform: custom
+    status: unknown
+    ships_to_za: unknown
+    shipping_flat_zar: null
+    default_currency: GBP
+    default_shipping_orig: 16
+    rate_limit_rps: 0.5
+    robots_checked_at: null
+    notes: "London UK independent specialist candidate"
   - id: rough-trade
     name: Rough Trade
     base_url: https://www.roughtrade.com
     country: GB
     platform: custom
     status: unknown
-    ships_to_za: "yes"
+    ships_to_za: unknown
     shipping_flat_zar: null
+    default_currency: GBP
+    default_shipping_orig: 20
     rate_limit_rps: 0.5
     robots_checked_at: null
     notes: "UK/US independent record store; baseline probe observed 403 WAF"
@@ -60,8 +96,10 @@ stores:
     country: GB
     platform: custom
     status: unknown
-    ships_to_za: "yes"
+    ships_to_za: unknown
     shipping_flat_zar: null
+    default_currency: GBP
+    default_shipping_orig: 18
     rate_limit_rps: 0.5
     robots_checked_at: null
     notes: "Leeds UK store; baseline probe observed 403"
@@ -71,8 +109,10 @@ stores:
     country: DE
     platform: custom
     status: unknown
-    ships_to_za: "yes"
+    ships_to_za: unknown
     shipping_flat_zar: null
+    default_currency: EUR
+    default_shipping_orig: 22
     rate_limit_rps: 0.5
     robots_checked_at: null
     notes: "Berlin Germany vinyl retailer; EU hub friendly"
@@ -82,8 +122,10 @@ stores:
     country: GB
     platform: custom
     status: unknown
-    ships_to_za: "yes"
+    ships_to_za: unknown
     shipping_flat_zar: null
+    default_currency: GBP
+    default_shipping_orig: 18
     rate_limit_rps: 0.5
     robots_checked_at: null
     notes: "UK electronic & broken beat specialist"
@@ -95,6 +137,8 @@ stores:
     status: ok
     ships_to_za: unknown
     shipping_flat_zar: null
+    default_currency: USD
+    default_shipping_orig: 18
     rate_limit_rps: 0.5
     robots_checked_at: null
     notes: "Direct label link-out"
@@ -106,6 +150,8 @@ stores:
     status: ok
     ships_to_za: unknown
     shipping_flat_zar: null
+    default_currency: USD
+    default_shipping_orig: 22
     rate_limit_rps: 1.0
     robots_checked_at: null
     notes: "API metadata + direct release link-out only (no marketplace scraping per C8)"

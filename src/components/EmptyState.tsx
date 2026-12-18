@@ -25,8 +25,22 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         className="mb-4 text-muted-foreground"
       >
         <circle cx="42" cy="42" r="38" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2" />
-        <circle cx="42" cy="42" r="29" stroke="currentColor" strokeOpacity="0.18" strokeWidth="1.5" />
-        <circle cx="42" cy="42" r="20" stroke="currentColor" strokeOpacity="0.15" strokeWidth="1.5" />
+        <circle
+          cx="42"
+          cy="42"
+          r="29"
+          stroke="currentColor"
+          strokeOpacity="0.18"
+          strokeWidth="1.5"
+        />
+        <circle
+          cx="42"
+          cy="42"
+          r="20"
+          stroke="currentColor"
+          strokeOpacity="0.15"
+          strokeWidth="1.5"
+        />
         <circle cx="42" cy="42" r="11" fill="#D1A84B" fillOpacity="0.85" />
         <circle cx="42" cy="42" r="3" fill="#1A1A1A" />
       </svg>

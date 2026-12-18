@@ -7,9 +7,10 @@ import { OfflineBanner } from './components/OfflineBanner';
 import { PreviewPlayer } from './components/PreviewPlayer';
 import { ToastStack } from './components/Toast';
 import { COPY } from './copy';
-import { fetchLatestFx, getTurnstileChallengeToken, identifyRecord } from './lib/api';
-import { ensurePopularCatalogSeeded } from './lib/db';
+import { fetchCapabilities, fetchLatestFx, identifyRecord } from './lib/api';
+import { syncPopularCatalogFromShard } from './lib/db';
 import { useAppStore } from './lib/store';
+import { resolveTurnstileToken } from './lib/turnstile';
 import type { AppShellContext } from './pages/Home';
 
 const ScannerOverlay = lazy(() =>
@@ -36,38 +37,34 @@ export default function App() {
   const [gradesOpen, setGradesOpen] = useState(false);
   const [photoBlob, setPhotoBlob] = useState<Blob | null>(null);
   const [searching, setSearching] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
 
   useEffect(() => {
-    ensurePopularCatalogSeeded().catch(() => undefined);
+    void syncPopularCatalogFromShard();
     fetchLatestFx()
       .then(setFx)
+      .catch(() => undefined);
+    fetchCapabilities()
+      .then((caps) => setVoiceEnabled(Boolean(caps.voice)))
       .catch(() => undefined);
   }, [setFx]);
 
   const runSearch = useCallback(
-    async (params: { kind: 'text' | 'barcode'; value: string; demo?: boolean }) => {
+    async (params: { kind: 'text' | 'barcode'; value: string }) => {
       setSearching(true);
       try {
-        if (params.demo) {
-          navigate(
-            `/search?q=${encodeURIComponent(params.value)}&demo=1`,
-          );
-          return;
-        }
+        const token = await resolveTurnstileToken('identify');
         const idRes = await identifyRecord({
           kind: params.kind,
           ...(params.kind === 'barcode' ? { barcode: params.value } : { text: params.value }),
-          turnstile_token: getTurnstileChallengeToken(),
+          turnstile_token: token,
         });
         const nextUrl = new URLSearchParams();
         if (idRes.fingerprintKey) nextUrl.set('fp', idRes.fingerprintKey);
         nextUrl.set('q', params.value);
         navigate(`/search?${nextUrl.toString()}`);
       } catch (err) {
-        pushToast(
-          err instanceof Error ? err.message : COPY.results.busyCopy,
-          'error',
-        );
+        pushToast(err instanceof Error ? err.message : COPY.results.busyCopy, 'error');
       } finally {
         setSearching(false);
       }
@@ -75,14 +72,42 @@ export default function App() {
     [navigate, pushToast],
   );
 
-  const handleConfirmPhoto = async (dataUrl: string) => {
+  const runVoiceSearch = useCallback(
+    async (audioB64: string) => {
+      setSearching(true);
+      try {
+        const token = await resolveTurnstileToken('identify');
+        const idRes = await identifyRecord({
+          kind: 'voice',
+          audio_b64: audioB64,
+          turnstile_token: token,
+        });
+        const nextUrl = new URLSearchParams();
+        if (idRes.fingerprintKey) nextUrl.set('fp', idRes.fingerprintKey);
+        nextUrl.set(
+          'q',
+          idRes.transcript ?? `${idRes.fingerprint.artist} ${idRes.fingerprint.title}`,
+        );
+        navigate(`/search?${nextUrl.toString()}`);
+      } catch (err) {
+        pushToast(err instanceof Error ? err.message : COPY.results.busyCopy, 'error');
+      } finally {
+        setSearching(false);
+      }
+    },
+    [navigate, pushToast],
+  );
+
+  const handleConfirmPhoto = async (dataUrl: string, ocrHint?: string) => {
     setPhotoBlob(null);
     setSearching(true);
     try {
+      const token = await resolveTurnstileToken('identify');
       const idRes = await identifyRecord({
         kind: 'photo',
         image_b64: dataUrl,
-        turnstile_token: getTurnstileChallengeToken(),
+        ...(ocrHint ? { text: ocrHint } : {}),
+        turnstile_token: token,
       });
       const nextUrl = new URLSearchParams();
       if (idRes.fingerprintKey) nextUrl.set('fp', idRes.fingerprintKey);
@@ -100,11 +125,13 @@ export default function App() {
     openPhotoBlob: (blob: Blob) => setPhotoBlob(blob),
     openGrades: () => setGradesOpen(true),
     runSearch,
+    runVoiceSearch,
+    voiceEnabled,
     searching,
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-background text-foreground">
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
       <Header
         isSearching={searching}
         onOpenMenu={() => setMenuOpen(true)}

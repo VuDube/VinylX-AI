@@ -7,18 +7,22 @@ import { Readable } from 'node:stream';
 import { createServer as createViteServer } from 'vite';
 import type { Env, KVNamespaceLike, LocalGeminiRunnerInput } from './worker/env';
 import workerApp from './worker/index';
+import { CSP_HEADER_VALUE } from './worker/lib/security';
 
 class InMemoryKv implements KVNamespaceLike {
   private readonly store = new Map<string, { value: string; expiresAt: number | null }>();
 
-  async get<T = unknown>(key: string, options?: { type?: string } | 'text' | 'json'): Promise<T | null> {
+  async get<T = unknown>(
+    key: string,
+    options?: { type?: string } | 'text' | 'json',
+  ): Promise<T | null> {
     const rec = this.store.get(key);
     if (!rec) return null;
     if (rec.expiresAt !== null && rec.expiresAt < Date.now()) {
       this.store.delete(key);
       return null;
     }
-    const mode = typeof options === 'string' ? options : options?.type ?? 'text';
+    const mode = typeof options === 'string' ? options : (options?.type ?? 'text');
     if (mode === 'json') {
       try {
         return JSON.parse(rec.value) as T;
@@ -40,7 +44,6 @@ class InMemoryKv implements KVNamespaceLike {
 }
 
 const localKv = new InMemoryKv();
-
 const geminiApiKey = process.env.GEMINI_API_KEY;
 const aiClient =
   geminiApiKey && geminiApiKey !== 'MY_GEMINI_API_KEY'
@@ -76,6 +79,27 @@ const FINGERPRINT_JSON_SCHEMA = {
   ],
 };
 
+const AUDITOR_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    verdict: { type: 'string', enum: ['accept', 'reject', 'flag'] },
+    reason_code: {
+      type: 'string',
+      enum: [
+        'cd_mismatch',
+        'digital_download',
+        'barcode_mismatch',
+        'catno_mismatch',
+        'spam_domain',
+        'grade_conflict',
+        'ok',
+      ],
+    },
+    note: { type: 'string' },
+  },
+  required: ['verdict', 'reason_code', 'note'],
+};
+
 async function runLocalGemini(input: LocalGeminiRunnerInput): Promise<string | null> {
   if (!aiClient) return null;
   try {
@@ -104,7 +128,7 @@ async function runLocalGemini(input: LocalGeminiRunnerInput): Promise<string | n
       response_format: {
         type: 'text',
         mime_type: 'application/json',
-        schema: FINGERPRINT_JSON_SCHEMA,
+        schema: input.kind === 'auditor' ? AUDITOR_JSON_SCHEMA : FINGERPRINT_JSON_SCHEMA,
       },
     });
     return interaction.output_text ?? null;
@@ -127,12 +151,67 @@ function buildLocalEnv(): Env {
       : {}),
     ...(process.env.GROQ_API_KEY ? { GROQ_API_KEY: process.env.GROQ_API_KEY } : {}),
     ...(geminiApiKey ? { GEMINI_API_KEY: geminiApiKey } : {}),
+    ...(process.env.ENABLE_VOICE_SEARCH
+      ? { ENABLE_VOICE_SEARCH: process.env.ENABLE_VOICE_SEARCH }
+      : {}),
+    ...(process.env.EBAY_CLIENT_ID ? { EBAY_CLIENT_ID: process.env.EBAY_CLIENT_ID } : {}),
+    ...(process.env.EBAY_CLIENT_SECRET
+      ? { EBAY_CLIENT_SECRET: process.env.EBAY_CLIENT_SECRET }
+      : {}),
+    ...(process.env.ENABLE_BROWSER_RUN
+      ? { ENABLE_BROWSER_RUN: process.env.ENABLE_BROWSER_RUN }
+      : {}),
+    ...(process.env.CLOUDFLARE_ACCOUNT_ID
+      ? { CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID }
+      : {}),
+    ...(process.env.CLOUDFLARE_API_TOKEN
+      ? { CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN }
+      : {}),
+    ...(process.env.ENABLE_WEB_PUSH ? { ENABLE_WEB_PUSH: process.env.ENABLE_WEB_PUSH } : {}),
+    ...(process.env.VAPID_PUBLIC_KEY ? { VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY } : {}),
+    ...(process.env.VAPID_PRIVATE_KEY ? { VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY } : {}),
     LOCAL_GEMINI_RUNNER: runLocalGemini,
   };
 }
 
+function setSecurityResponseHeaders(
+  res: express.Response,
+  includeCsp: boolean,
+  isDev = false,
+  isHttps = false,
+): void {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  if (includeCsp) {
+    // Allow AI Studio preview canvas & local test frames on Node preview server.
+    // Cloudflare Workers production builds continue enforcing frame-ancestors 'none' via public/_headers & worker/lib/security.ts.
+    let csp = CSP_HEADER_VALUE.replace(
+      "frame-ancestors 'none'",
+      "frame-ancestors 'self' https: http://localhost:* http://127.0.0.1:*",
+    );
+    if (isDev) {
+      csp = csp
+        .replace(
+          "script-src 'self' https://challenges.cloudflare.com",
+          "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com",
+        )
+        .replace(
+          "connect-src 'self' https://challenges.cloudflare.com",
+          "connect-src 'self' https://challenges.cloudflare.com ws://127.0.0.1:* ws://localhost:*",
+        );
+    }
+    if (!isHttps) {
+      csp = csp.replace('; upgrade-insecure-requests', '');
+    }
+    res.setHeader('Content-Security-Policy', csp);
+  }
+}
+
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', true);
 
   app.all('/api/*', async (req, res) => {
@@ -153,13 +232,8 @@ async function startServer() {
         else if (Array.isArray(v)) headers.set(k, v.join(', '));
       }
 
-      const reqInit: RequestInit = {
-        method: req.method,
-        headers,
-      };
-      if (chunks.length > 0) {
-        reqInit.body = new Uint8Array(Buffer.concat(chunks));
-      }
+      const reqInit: RequestInit = { method: req.method, headers };
+      if (chunks.length > 0) reqInit.body = new Uint8Array(Buffer.concat(chunks));
       const webReq = new Request(targetUrl.toString(), reqInit);
 
       const workerRes = await workerApp.fetch(webReq, buildLocalEnv(), {
@@ -180,9 +254,7 @@ async function startServer() {
         res.end();
         return;
       }
-
-      const nodeStream = Readable.fromWeb(workerRes.body as unknown as import('stream/web').ReadableStream);
-      nodeStream.pipe(res);
+      Readable.fromWeb(workerRes.body as unknown as import('stream/web').ReadableStream).pipe(res);
     } catch {
       res.status(500).json({ error: 'Busy right now — try again in a few seconds.' });
     }
@@ -190,8 +262,21 @@ async function startServer() {
 
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve('dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
+    app.use((req, res, next) => {
+      setSecurityResponseHeaders(res, false, false, req.protocol === 'https');
+      next();
+    });
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) {
+            setSecurityResponseHeaders(res, true, false, false);
+          }
+        },
+      }),
+    );
+    app.get('*', (req, res) => {
+      setSecurityResponseHeaders(res, true, false, req.protocol === 'https');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   } else {
@@ -199,11 +284,25 @@ async function startServer() {
       server: { middlewareMode: true },
       appType: 'spa',
     });
+    app.use((req, res, next) => {
+      const urlPath = req.path;
+      const isInternalViteAsset =
+        urlPath.startsWith('/@') ||
+        urlPath.startsWith('/src/') ||
+        urlPath.startsWith('/node_modules/');
+      const isHtml =
+        (req.method === 'GET' || req.method === 'HEAD') &&
+        !isInternalViteAsset &&
+        (urlPath === '/' || !path.extname(urlPath) || urlPath.endsWith('.html'));
+      setSecurityResponseHeaders(res, isHtml, true, req.protocol === 'https');
+      next();
+    });
     app.use(vite.middlewares);
     app.get('*', async (req, res, next) => {
       try {
         const html = fs.readFileSync(path.resolve('index.html'), 'utf-8');
         const transformed = await vite.transformIndexHtml(req.originalUrl, html);
+        setSecurityResponseHeaders(res, true, true, req.protocol === 'https');
         res.status(200).set({ 'Content-Type': 'text/html' }).end(transformed);
       } catch (err) {
         next(err);

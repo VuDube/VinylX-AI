@@ -11,6 +11,39 @@ function isAndroidDevice(): boolean {
   return /android/i.test(navigator.userAgent);
 }
 
+async function decodeWithZxingBrowser(
+  source: HTMLVideoElement | HTMLCanvasElement | ImageBitmap,
+): Promise<BarcodeDecodeResult | null> {
+  try {
+    const { BrowserMultiFormatReader } = await import('@zxing/browser');
+    const reader = new BrowserMultiFormatReader();
+    let canvas: HTMLCanvasElement;
+    if (source instanceof HTMLCanvasElement) {
+      canvas = source;
+    } else {
+      canvas = document.createElement('canvas');
+      canvas.width = source instanceof HTMLVideoElement ? source.videoWidth || 640 : source.width;
+      canvas.height =
+        source instanceof HTMLVideoElement ? source.videoHeight || 480 : source.height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    }
+    const result = reader.decodeFromCanvas(canvas);
+    const text = result.getText();
+    if (isValidBarcode(text)) {
+      return {
+        rawValue: text,
+        format: String(result.getBarcodeFormat()),
+        engine: 'zxing-polyfill',
+      };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 // C7: @zxing/browser / barcode-detector polyfill is primary; native BarcodeDetector only on Android fast-path
 export async function decodeBarcodeFromVideoFrame(
   source: HTMLVideoElement | HTMLCanvasElement | ImageBitmap,
@@ -48,38 +81,10 @@ export async function decodeBarcodeFromVideoFrame(
       return { rawValue: valid.rawValue, format: valid.format, engine: 'zxing-polyfill' };
     }
   } catch {
-    // Fallback directly to @zxing/browser BrowserMultiFormatReader on canvas/image
-    if (source instanceof HTMLVideoElement || source instanceof HTMLCanvasElement) {
-      try {
-        const { BrowserMultiFormatReader } = await import('@zxing/browser');
-        const reader = new BrowserMultiFormatReader();
-        let canvas: HTMLCanvasElement;
-        if (source instanceof HTMLCanvasElement) {
-          canvas = source;
-        } else {
-          canvas = document.createElement('canvas');
-          canvas.width = source.videoWidth || 640;
-          canvas.height = source.videoHeight || 480;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) return null;
-          ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
-        }
-        const result = reader.decodeFromCanvas(canvas);
-        const text = result.getText();
-        if (isValidBarcode(text)) {
-          return {
-            rawValue: text,
-            format: String(result.getBarcodeFormat()),
-            engine: 'zxing-polyfill',
-          };
-        }
-      } catch {
-        return null;
-      }
-    }
+    // Fall through to @zxing/browser BrowserMultiFormatReader fallback
   }
 
-  return null;
+  return decodeWithZxingBrowser(source);
 }
 
 export async function decodeBarcodeFromBlob(blob: Blob): Promise<BarcodeDecodeResult | null> {

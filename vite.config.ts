@@ -2,8 +2,8 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
-import {defineConfig} from 'vite';
-import {VitePWA} from 'vite-plugin-pwa';
+import { defineConfig } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
@@ -51,41 +51,98 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      {
+        name: 'preload-display-font',
+        apply: 'build',
+        closeBundle(error?: Error): void {
+          if (error) return;
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const assetsDir = path.join(distDir, 'assets');
+          const htmlPath = path.join(distDir, 'index.html');
+          if (!fs.existsSync(assetsDir) || !fs.existsSync(htmlPath)) return;
+
+          const fontFiles = fs
+            .readdirSync(assetsDir)
+            .filter(
+              (f) =>
+                f.endsWith('.woff2') &&
+                (f.includes('playfair-display-latin-700') || f.includes('inter-latin-400')),
+            );
+          if (fontFiles.length === 0) return;
+
+          const tags = fontFiles
+            .map(
+              (f) =>
+                `<link rel="preload" as="font" type="font/woff2" crossorigin href="/assets/${f}" />`,
+            )
+            .join('\n    ');
+          const html = fs.readFileSync(htmlPath, 'utf8');
+          if (!html.includes('rel="preload" as="font"')) {
+            fs.writeFileSync(htmlPath, html.replace('</head>', `    ${tags}\n  </head>`), 'utf8');
+          }
+        },
+      },
+      // Copies src/assets into dist/ so root-relative URLs still resolve in production builds.
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
         closeBundle(error?: Error): void {
-          if (error) {
-            return;
-          }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          if (error) return;
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+            fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
           }
         },
       },
     ],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id: string) {
+            if (id.includes('/node_modules/react/') || id.includes('/node_modules/react-dom/')) {
+              return 'react-vendor';
+            }
+            if (
+              id.includes('/node_modules/react-router') ||
+              id.includes('/node_modules/@tanstack/react-query')
+            ) {
+              return 'router-query';
+            }
+            if (id.includes('/node_modules/dexie') || id.includes('/node_modules/zustand')) {
+              return 'dexie';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
     optimizeDeps: {
-      include: ['react', 'react-dom', 'react-dom/client', 'lucide-react'],
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react-router',
+        '@tanstack/react-query',
+        'lucide-react',
+        'dexie',
+        'zustand',
+        'barcode-detector',
+        '@zxing/browser',
+        'tesseract.js',
+      ],
     },
     resolve: {
       dedupe: ['react', 'react-dom'],
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {
-      // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
-      // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
   };
