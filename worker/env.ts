@@ -58,6 +58,7 @@ export interface Env {
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
+  MODEL_RELEASE_TAG?: string;
   // Injected only by local Node preview server (server.ts) so worker/ stays free of Node SDK imports
   LOCAL_GEMINI_RUNNER?: (input: LocalGeminiRunnerInput) => Promise<string | null>;
 }

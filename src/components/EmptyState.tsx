@@ -4,6 +4,7 @@ import { COPY } from '../copy';
 interface EmptyStateProps {
   title?: string;
   body?: string;
+  hasActiveFilters?: boolean;
   onClearFilters?: () => void;
   onSaveAlert?: () => void;
 }
@@ -11,6 +12,7 @@ interface EmptyStateProps {
 export const EmptyState: React.FC<EmptyStateProps> = ({
   title = COPY.results.emptyTitle,
   body = COPY.results.emptyBody,
+  hasActiveFilters = true,
   onClearFilters,
   onSaveAlert,
 }) => {
@@ -41,13 +43,13 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
           strokeOpacity="0.15"
           strokeWidth="1.5"
         />
-        <circle cx="42" cy="42" r="11" fill="#D1A84B" fillOpacity="0.85" />
-        <circle cx="42" cy="42" r="3" fill="#1A1A1A" />
+        <circle cx="42" cy="42" r="11" className="fill-primary" fillOpacity="0.9" />
+        <circle cx="42" cy="42" r="3" className="fill-background" />
       </svg>
       <h2 className="font-display text-xl font-semibold text-foreground">{title}</h2>
       <p className="mt-2 max-w-md text-sm text-muted-foreground">{body}</p>
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-        {onClearFilters && (
+        {onClearFilters && hasActiveFilters && (
           <button
             type="button"
             onClick={onClearFilters}

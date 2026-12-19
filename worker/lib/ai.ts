@@ -10,6 +10,7 @@ import {
   deterministicHeuristicParse,
   extractJsonObject,
   FINGERPRINT_JSON_SCHEMA,
+  resolveDeterministicFingerprint,
   tryParseFingerprint,
 } from './ai-schemas';
 import { P_AUDITOR, P_RESOLVER, P_VISION } from './prompts';
@@ -208,6 +209,11 @@ export async function resolveFingerprintWithAi(
   }
 
   const query = input.text?.trim() ?? '';
+  const deterministic = resolveDeterministicFingerprint(query);
+  if (deterministic) {
+    return { fingerprint: deterministic, aiUsed: false };
+  }
+
   let raw = await runWorkersAiChat(
     env,
     TEXT_MODEL,
@@ -216,6 +222,7 @@ export async function resolveFingerprintWithAi(
       { role: 'user', content: query },
     ],
     FINGERPRINT_JSON_SCHEMA,
+    budget,
   );
   let fp = tryParseFingerprint(raw);
   if (!fp && raw) {
@@ -227,6 +234,7 @@ export async function resolveFingerprintWithAi(
         { role: 'user', content: `${query}\nReturn ONLY valid JSON matching the schema.` },
       ],
       FINGERPRINT_JSON_SCHEMA,
+      budget,
     );
     fp = tryParseFingerprint(raw);
   }
@@ -297,10 +305,11 @@ export async function auditListingWithAi(
 export async function transcribeVoiceWithWhisper(
   env: Env,
   audioB64: string,
+  budget?: RequestBudget,
 ): Promise<string | null> {
   if (env.ENABLE_VOICE_SEARCH !== 'true' || !env.AI) return null;
   const est = NEURON_RATES[WHISPER_MODEL]?.typical ?? 46.63;
-  if (!(await sharedGovernor.canSpendNeurons(env.VINYLX_CACHE, est))) return null;
+  if (!(await sharedGovernor.canSpendNeurons(env.VINYLX_CACHE, est, undefined, budget))) return null;
 
   const clean = audioB64.replace(/^data:audio\/[a-zA-Z0-9.+-]+;base64,/, '');
   const res = (await env.AI.run(
@@ -309,7 +318,7 @@ export async function transcribeVoiceWithWhisper(
     gatewayOptions(env),
   )) as WorkersAiResponse;
 
-  await sharedGovernor.recordNeurons(env.VINYLX_CACHE, est);
+  await sharedGovernor.recordNeurons(env.VINYLX_CACHE, est, undefined, budget);
   const transcript = res?.text ?? res?.result?.text ?? '';
   return transcript.trim() || null;
 }

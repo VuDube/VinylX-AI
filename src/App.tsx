@@ -71,6 +71,16 @@ export default function App() {
     async (audioB64: string) => {
       setSearching(true);
       try {
+        if (useAppStore.getState().offlineHelperEnabled) {
+          const { runOnDeviceHelper } = await import('./lib/ai-worker');
+          const local = await runOnDeviceHelper('voice', audioB64);
+          if (local.ok && local.text) {
+            const localUrl = new URLSearchParams();
+            localUrl.set('q', local.text);
+            navigate(`/search?${localUrl.toString()}`);
+            return;
+          }
+        }
         const token = await resolveTurnstileToken('identify');
         const idRes = await identifyRecord({
           kind: 'voice',

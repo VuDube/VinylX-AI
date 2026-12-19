@@ -1,6 +1,6 @@
 import React from 'react';
 import { Bell, Heart, MapPin, ScanBarcode, Search } from 'lucide-react';
-import { NavLink } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { COPY } from '../copy';
 
 interface BottomNavProps {
@@ -8,35 +8,42 @@ interface BottomNavProps {
 }
 
 export const BottomNav: React.FC<BottomNavProps> = ({ onOpenScan }) => {
+  const location = useLocation();
+  const isSearchActive =
+    location.pathname === '/' ||
+    location.pathname.startsWith('/search') ||
+    location.pathname.startsWith('/record');
+  const isAlertsActive = location.pathname === '/saved' && location.hash === '#alerts';
+  const isSavedActive = location.pathname === '/saved' && !isAlertsActive;
+  const isSettingsActive = location.pathname === '/settings';
+
   return (
     <nav
       aria-label={COPY.nav.mobileAria}
-      className="fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-card/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="fixed bottom-0 left-0 right-0 z-[var(--z-bottom-nav)] border-t border-border bg-card/95 backdrop-blur-md pb-[var(--safe-bottom)] md:hidden"
     >
-      <div className="grid grid-cols-5 items-center h-16 px-1">
-        <NavLink
+      <div className="grid h-16 grid-cols-5 items-center px-1">
+        <Link
           to="/"
-          className={({ isActive }) =>
-            `flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-              isActive ? 'text-primary' : 'text-muted-foreground'
-            }`
-          }
+          aria-current={isSearchActive ? 'page' : undefined}
+          className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
+            isSearchActive ? 'text-primary' : 'text-muted-foreground'
+          }`}
         >
           <Search className="h-5 w-5" />
           <span>{COPY.nav.search}</span>
-        </NavLink>
+        </Link>
 
-        <NavLink
+        <Link
           to="/saved"
-          className={({ isActive }) =>
-            `flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-              isActive ? 'text-primary' : 'text-muted-foreground'
-            }`
-          }
+          aria-current={isSavedActive ? 'page' : undefined}
+          className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
+            isSavedActive ? 'text-primary' : 'text-muted-foreground'
+          }`}
         >
           <Heart className="h-5 w-5" />
           <span>{COPY.nav.saved}</span>
-        </NavLink>
+        </Link>
 
         <div className="flex justify-center">
           <button
@@ -49,29 +56,27 @@ export const BottomNav: React.FC<BottomNavProps> = ({ onOpenScan }) => {
           </button>
         </div>
 
-        <NavLink
+        <Link
           to="/saved#alerts"
-          className={({ isActive }) =>
-            `flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-              isActive ? 'text-primary' : 'text-muted-foreground'
-            }`
-          }
+          aria-current={isAlertsActive ? 'page' : undefined}
+          className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
+            isAlertsActive ? 'text-primary' : 'text-muted-foreground'
+          }`}
         >
           <Bell className="h-5 w-5" />
           <span>{COPY.nav.alerts}</span>
-        </NavLink>
+        </Link>
 
-        <NavLink
+        <Link
           to="/settings"
-          className={({ isActive }) =>
-            `flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-              isActive ? 'text-primary' : 'text-muted-foreground'
-            }`
-          }
+          aria-current={isSettingsActive ? 'page' : undefined}
+          className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
+            isSettingsActive ? 'text-primary' : 'text-muted-foreground'
+          }`}
         >
           <MapPin className="h-5 w-5" />
           <span>{COPY.nav.delivery.split(' ')[0]}</span>
-        </NavLink>
+        </Link>
       </div>
     </nav>
   );

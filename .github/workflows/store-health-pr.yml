@@ -1,0 +1,43 @@
+name: store-health-pr
+on:
+  schedule:
+    - cron: "30 5 * * 1"
+  workflow_dispatch: {}
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: store-health-pr
+  cancel-in-progress: false
+jobs:
+  check-and-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/store-health-check.mjs
+      - run: node scripts/config-audit.mjs
+      - name: Open PR if store status changed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if git diff --quiet config/stores.yaml shared/config-bundle.json; then
+            echo "No store status changes detected."
+            exit 0
+          fi
+          BRANCH="chore/store-health-$(date -u +%Y%m%d)"
+          git config user.name "vinylx-bot[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add config/stores.yaml shared/config-bundle.json
+          git commit -m "chore(stores): update weekly store health and link-out status"
+          git push -f origin "$BRANCH"
+          gh pr create \
+            --title "chore(stores): weekly store health check ($(date -u +%Y-%m-%d))" \
+            --body "Automated weekly store endpoint health check updating blocked/link-out status per C8/C19." \
+            --base main \
+            --head "$BRANCH" || echo "PR already open for $BRANCH"

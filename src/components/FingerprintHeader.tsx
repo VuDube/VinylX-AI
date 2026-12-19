@@ -28,10 +28,10 @@ export const FingerprintHeader: React.FC<FingerprintHeaderProps> = ({
 }) => {
   const showLowConfidence = fingerprint.confidence > 0 && fingerprint.confidence < 0.5;
   return (
-    <section className="rounded-lg border border-border bg-card p-5">
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-4">
-          <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-md bg-secondary">
+    <section className="rounded-lg border border-border bg-card p-2.5 sm:p-5">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
+        <div className="flex items-start gap-2.5 sm:gap-4">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md bg-secondary sm:h-20 sm:w-20">
             {fingerprint.cover_url ? (
               <img
                 src={fingerprint.cover_url}
@@ -40,14 +40,16 @@ export const FingerprintHeader: React.FC<FingerprintHeaderProps> = ({
                 className="h-full w-full object-cover"
               />
             ) : (
-              <Disc3 className="h-9 w-9 text-primary/70" />
+              <Disc3 className="h-6 w-6 text-primary/70 sm:h-9 sm:w-9" />
             )}
           </div>
 
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-primary">{fingerprint.artist}</p>
-            <h1 className="font-display text-2xl font-bold text-foreground">{fingerprint.title}</h1>
-            <p className="mt-1.5 font-mono text-xs text-muted-foreground">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-medium text-primary">{fingerprint.artist}</p>
+            <h1 className="truncate font-display text-lg font-bold leading-tight text-foreground sm:whitespace-normal sm:text-2xl">
+              {fingerprint.title}
+            </h1>
+            <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground sm:mt-1.5 sm:whitespace-normal">
               {[
                 fingerprint.format,
                 fingerprint.label,
@@ -60,13 +62,13 @@ export const FingerprintHeader: React.FC<FingerprintHeaderProps> = ({
             </p>
 
             {showLowConfidence && (
-              <p className="mt-2 text-xs text-accent-foreground">
+              <p className="mt-1 text-xs text-accent-foreground sm:mt-2">
                 {COPY.results.lowConfidenceNote}
               </p>
             )}
 
             {fingerprint.market_range_zar && (
-              <p className="mt-2 font-mono text-xs tabular-nums text-muted-foreground">
+              <p className="mt-0.5 truncate font-mono text-xs tabular-nums text-muted-foreground sm:mt-2 sm:whitespace-normal">
                 {COPY.results.marketRangePrefix} {COPY.results.marketLow}{' '}
                 {formatMoneyFromZar(fingerprint.market_range_zar.low, currency, fx)}
                 {fingerprint.market_range_zar.median !== null && (
@@ -88,14 +90,14 @@ export const FingerprintHeader: React.FC<FingerprintHeaderProps> = ({
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="no-scrollbar flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:gap-2 sm:overflow-visible">
           {fingerprint.preview_url && (
             <button
               type="button"
               onClick={onPlayPreview}
-              className="flex min-h-[44px] items-center gap-2 rounded-md border border-primary/40 bg-accent px-3.5 text-xs font-semibold text-accent-foreground cursor-pointer"
+              className="flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-primary/40 bg-accent px-2.5 text-xs font-semibold text-accent-foreground cursor-pointer sm:gap-2 sm:px-3.5"
             >
-              <Play className="h-3.5 w-3.5" />
+              <Play className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{COPY.preview.shortLabel}</span>
             </button>
           )}
@@ -103,28 +105,30 @@ export const FingerprintHeader: React.FC<FingerprintHeaderProps> = ({
           <button
             type="button"
             onClick={onToggleSave}
-            className={`flex min-h-[44px] items-center gap-2 rounded-md border px-3.5 text-xs font-semibold cursor-pointer ${
+            title={isSaved ? COPY.results.toggleSavedAria : COPY.results.toggleSaveAria}
+            aria-pressed={isSaved}
+            className={`flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-semibold cursor-pointer sm:gap-2 sm:px-3.5 ${
               isSaved
                 ? 'border-trust/60 bg-trust/15 text-trust'
                 : 'border-border bg-secondary/40 text-foreground hover:border-primary/50'
             }`}
           >
-            <Heart className="h-4 w-4" />
+            <Heart className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{isSaved ? COPY.results.savedButton : COPY.results.saveButton}</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenAlert}
-            className="flex min-h-[44px] items-center gap-2 rounded-md border border-border bg-secondary/40 px-3.5 text-xs font-semibold text-foreground hover:border-primary/50 cursor-pointer"
+            className="flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-secondary/40 px-2.5 text-xs font-semibold text-foreground hover:border-primary/50 cursor-pointer sm:gap-2 sm:px-3.5"
           >
-            <Bell className="h-4 w-4" />
+            <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{COPY.results.alertButton}</span>
           </button>
 
           <Link
             to={`/record/${encodeURIComponent(fpKey || 'detail')}`}
-            className="flex min-h-[44px] items-center rounded-md border border-border px-3.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+            className="flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-md border border-border px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground sm:px-3.5"
           >
             {COPY.results.releaseSheet}
           </Link>

@@ -17,7 +17,7 @@ export const GradeGuide: React.FC<GradeGuideProps> = ({ open, onClose }) => {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+      className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-black/75 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="grade-guide-title"
@@ -27,9 +27,9 @@ export const GradeGuide: React.FC<GradeGuideProps> = ({ open, onClose }) => {
     >
       <div
         ref={panelRef}
-        className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-lg border border-border bg-card p-6"
+        className="sheet-enter max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-lg border border-border bg-card px-5 pb-6 pt-4 sm:px-6"
       >
-        <div className="flex items-center justify-between border-b border-border pb-3">
+        <div className="sticky top-0 z-10 -mx-5 flex items-center justify-between border-b border-border bg-card/95 px-5 pb-3 pt-1 backdrop-blur-sm sm:-mx-6 sm:px-6">
           <h2 id="grade-guide-title" className="font-display text-xl font-bold text-foreground">
             {COPY.nav.grades}
           </h2>

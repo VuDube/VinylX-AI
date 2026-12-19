@@ -12,7 +12,8 @@ import { FingerprintHeader } from '../components/FingerprintHeader';
 import { ForwarderModal } from '../components/ForwarderModal';
 import { ListingCard } from '../components/ListingCard';
 import { ReceiptSheet } from '../components/ReceiptSheet';
-import { ListingSkeletonGrid } from '../components/Skeletons';
+import { SearchBar } from '../components/SearchBar';
+import { FingerprintHeaderSkeleton, ListingSkeletonGrid } from '../components/Skeletons';
 import { COPY } from '../copy';
 import { ApiError, identifyRecord, pollScanJob, streamSearchEvents } from '../lib/api';
 import { db } from '../lib/db';
@@ -37,6 +38,8 @@ interface SearchRunState {
   loading: boolean;
   errorMessage: string | null;
   progressText: string;
+  fingerprint: FingerprintData | null;
+  resolvedFpKey: string;
   listings: ListingData[];
   excluded: Array<{ listing: ListingData; reason: string }>;
   deepScanJobId: string | null;
@@ -44,7 +47,7 @@ interface SearchRunState {
 
 export const Results: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { openGrades } = useOutletContext<AppShellContext>();
+  const { openGrades, openScanner, runSearch } = useOutletContext<AppShellContext>();
 
   const fpKey = searchParams.get('fp') ?? '';
   const queryParam = searchParams.get('q') ?? '';
@@ -53,7 +56,6 @@ export const Results: React.FC = () => {
   const currency = useAppStore((s) => s.currency);
   const fx = useAppStore((s) => s.fx);
   const conditionFloor = useAppStore((s) => s.conditionFloor);
-  const activeFingerprint = useAppStore((s) => s.activeFingerprint);
   const setActiveResults = useAppStore((s) => s.setActiveResults);
   const setPreviewTrack = useAppStore((s) => s.setPreviewTrack);
   const pushToast = useAppStore((s) => s.pushToast);
@@ -62,13 +64,13 @@ export const Results: React.FC = () => {
   const [retryNonce, setRetryNonce] = useState(0);
   const runKey = `${fpKey}|${queryParam}|${barcodeParam}|${retryNonce}`;
 
-  const [fingerprint, setFingerprint] = useState<FingerprintData | null>(activeFingerprint);
-  const [resolvedFpKey, setResolvedFpKey] = useState(fpKey);
   const [runState, setRunState] = useState<SearchRunState>({
     key: hasSearch ? runKey : '',
     loading: hasSearch,
     errorMessage: null,
     progressText: hasSearch ? COPY.results.checkingLive : '',
+    fingerprint: null,
+    resolvedFpKey: fpKey,
     listings: [],
     excluded: [],
     deepScanJobId: null,
@@ -93,8 +95,33 @@ export const Results: React.FC = () => {
     }
   }, [conditionFloor]);
 
+  const effective =
+    hasSearch && runState.key !== runKey
+      ? {
+          loading: true,
+          errorMessage: null as string | null,
+          progressText: COPY.results.checkingLive,
+          fingerprint: null as FingerprintData | null,
+          resolvedFpKey: fpKey,
+          listings: [] as ListingData[],
+          excluded: [] as Array<{ listing: ListingData; reason: string }>,
+          deepScanJobId: null as string | null,
+        }
+      : {
+          loading: hasSearch ? runState.loading : false,
+          errorMessage: hasSearch ? runState.errorMessage : null,
+          progressText: hasSearch ? runState.progressText : '',
+          fingerprint: hasSearch ? runState.fingerprint : null,
+          resolvedFpKey: hasSearch ? runState.resolvedFpKey || fpKey : '',
+          listings: hasSearch ? runState.listings : [],
+          excluded: hasSearch ? runState.excluded : [],
+          deepScanJobId: hasSearch ? runState.deepScanJobId : null,
+        };
+
   const activeCrateId =
-    resolvedFpKey || fpKey || (fingerprint ? `${fingerprint.artist}-${fingerprint.title}` : '');
+    effective.resolvedFpKey ||
+    fpKey ||
+    (effective.fingerprint ? `${effective.fingerprint.artist}-${effective.fingerprint.title}` : '');
   const isSaved = Boolean(activeCrateId && savedCrateId === activeCrateId);
 
   // Hydrate saved state from IndexedDB whenever active fingerprint/key changes
@@ -126,6 +153,18 @@ export const Results: React.FC = () => {
     let activeFpKey = fpKey;
     const currentKey = runKey;
 
+    const makeBaseState = (): SearchRunState => ({
+      key: currentKey,
+      loading: true,
+      errorMessage: null,
+      progressText: COPY.results.checkingLive,
+      fingerprint: resolvedFp,
+      resolvedFpKey: activeFpKey,
+      listings: [...collected],
+      excluded: [...collectedExcluded],
+      deepScanJobId: null,
+    });
+
     const runPipeline = async () => {
       if (!activeFpKey && (queryParam || barcodeParam)) {
         const isBarcode = Boolean(barcodeParam);
@@ -140,8 +179,11 @@ export const Results: React.FC = () => {
 
         activeFpKey = idRes.fingerprintKey;
         resolvedFp = idRes.fingerprint;
-        setResolvedFpKey(activeFpKey);
-        setFingerprint(idRes.fingerprint);
+        setRunState((prev) => ({
+          ...(prev.key === currentKey ? prev : makeBaseState()),
+          fingerprint: idRes.fingerprint,
+          resolvedFpKey: activeFpKey,
+        }));
 
         const nextParams = new URLSearchParams(searchParams);
         nextParams.set('fp', activeFpKey);
@@ -160,48 +202,28 @@ export const Results: React.FC = () => {
           if (controller.signal.aborted) return;
           if (evt.type === 'fingerprint') {
             resolvedFp = evt.fingerprint;
-            setFingerprint(evt.fingerprint);
+            setRunState((prev) => ({
+              ...(prev.key === currentKey ? prev : makeBaseState()),
+              fingerprint: evt.fingerprint,
+              resolvedFpKey: activeFpKey,
+            }));
           } else if (evt.type === 'listing') {
             collected.push(evt.listing);
             setRunState((prev) => ({
-              ...(prev.key === currentKey ? prev : {
-                key: currentKey,
-                loading: true,
-                errorMessage: null,
-                progressText: COPY.results.checkingLive,
-                listings: [],
-                excluded: [],
-                deepScanJobId: null,
-              }),
+              ...(prev.key === currentKey ? prev : makeBaseState()),
               listings: [...collected],
             }));
           } else if (evt.type === 'excluded') {
             collectedExcluded.push({ listing: evt.listing, reason: evt.reason });
             setRunState((prev) => ({
-              ...(prev.key === currentKey ? prev : {
-                key: currentKey,
-                loading: true,
-                errorMessage: null,
-                progressText: COPY.results.checkingLive,
-                listings: [...collected],
-                excluded: [],
-                deepScanJobId: null,
-              }),
+              ...(prev.key === currentKey ? prev : makeBaseState()),
               excluded: [...collectedExcluded],
             }));
           } else if (evt.type === 'progress') {
             setRunState((prev) => ({
-              ...(prev.key === currentKey ? prev : {
-                key: currentKey,
-                loading: true,
-                errorMessage: null,
-                progressText: evt.message,
-                listings: [...collected],
-                excluded: [...collectedExcluded],
-                deepScanJobId: null,
-              }),
+              ...(prev.key === currentKey ? prev : makeBaseState()),
               progressText: evt.message,
-              deepScanJobId: evt.scanJobId ?? prev.deepScanJobId,
+              deepScanJobId: evt.scanJobId ?? (prev.key === currentKey ? prev.deepScanJobId : null),
             }));
           } else if (evt.type === 'done') {
             setRunState({
@@ -209,6 +231,8 @@ export const Results: React.FC = () => {
               loading: false,
               errorMessage: null,
               progressText: '',
+              fingerprint: resolvedFp,
+              resolvedFpKey: activeFpKey,
               listings: [...collected],
               excluded: [...collectedExcluded],
               deepScanJobId: evt.scanJobId ?? null,
@@ -228,6 +252,7 @@ export const Results: React.FC = () => {
                   lowestZar: lowest,
                   checkedAt: new Date().toISOString(),
                   fingerprint: resolvedFp,
+                  listings: collected,
                 })
                 .catch(() => undefined);
             }
@@ -237,6 +262,8 @@ export const Results: React.FC = () => {
               loading: false,
               errorMessage: evt.message || COPY.results.busyCopy,
               progressText: evt.message,
+              fingerprint: resolvedFp,
+              resolvedFpKey: activeFpKey,
               listings: [...collected],
               excluded: [...collectedExcluded],
               deepScanJobId: null,
@@ -260,6 +287,8 @@ export const Results: React.FC = () => {
         loading: false,
         errorMessage: msg,
         progressText: msg,
+        fingerprint: resolvedFp,
+        resolvedFpKey: activeFpKey,
         listings: [],
         excluded: [],
         deepScanJobId: null,
@@ -273,32 +302,14 @@ export const Results: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasSearch, fpKey, queryParam, barcodeParam, retryNonce, runKey, setActiveResults]);
 
-  const effective =
-    hasSearch && runState.key !== runKey
-      ? {
-          loading: true,
-          errorMessage: null as string | null,
-          progressText: COPY.results.checkingLive,
-          listings: [] as ListingData[],
-          excluded: [] as Array<{ listing: ListingData; reason: string }>,
-          deepScanJobId: null as string | null,
-        }
-      : {
-          loading: hasSearch ? runState.loading : false,
-          errorMessage: hasSearch ? runState.errorMessage : null,
-          progressText: hasSearch ? runState.progressText : '',
-          listings: hasSearch ? runState.listings : [],
-          excluded: hasSearch ? runState.excluded : [],
-          deepScanJobId: hasSearch ? runState.deepScanJobId : null,
-        };
-
   useEffect(() => {
     const activeJobId = effective.deepScanJobId;
     if (!activeJobId) return;
+    const targetKey = runKey;
     const startedAt = Date.now();
     const timer = window.setInterval(async () => {
       if (Date.now() - startedAt > MAX_SCAN_POLL_MS) {
-        setRunState((prev) => ({ ...prev, deepScanJobId: null }));
+        setRunState((prev) => (prev.key === targetKey ? { ...prev, deepScanJobId: null } : prev));
         window.clearInterval(timer);
         return;
       }
@@ -306,7 +317,10 @@ export const Results: React.FC = () => {
         const res = await pollScanJob(activeJobId);
         if (res.status === 'complete' && Array.isArray(res.listings)) {
           const incoming = res.listings as ListingData[];
+          let syncPayload: { fp: FingerprintData; merged: ListingData[]; fpKey: string } | null =
+            null;
           setRunState((prev) => {
+            if (prev.key !== targetKey) return prev;
             const seen = new Set(prev.listings.map((item) => item.id || item.url));
             const merged = [...prev.listings];
             for (const item of incoming) {
@@ -316,24 +330,52 @@ export const Results: React.FC = () => {
                 merged.push(item);
               }
             }
+            if (prev.fingerprint) {
+              syncPayload = {
+                fp: prev.fingerprint,
+                merged,
+                fpKey: prev.resolvedFpKey || `${prev.fingerprint.artist}-${prev.fingerprint.title}`,
+              };
+            }
             return { ...prev, listings: merged, deepScanJobId: null };
           });
+          if (syncPayload) {
+            const payload: { fp: FingerprintData; merged: ListingData[]; fpKey: string } =
+              syncPayload;
+            queueMicrotask(() => {
+              setActiveResults(payload.fp, payload.merged);
+              const lowest = payload.merged.length
+                ? Math.min(...payload.merged.map((l) => l.landed.total))
+                : null;
+              db.recentChecks
+                .update(payload.fpKey, { listings: payload.merged, lowestZar: lowest })
+                .catch(() => undefined);
+            });
+          }
           window.clearInterval(timer);
         } else if (res.status === 'not_found' || res.status === 'error' || res.status === 'failed') {
-          setRunState((prev) => ({ ...prev, deepScanJobId: null }));
+          setRunState((prev) => (prev.key === targetKey ? { ...prev, deepScanJobId: null } : prev));
           window.clearInterval(timer);
         }
       } catch {
-        setRunState((prev) => ({ ...prev, deepScanJobId: null }));
+        setRunState((prev) => (prev.key === targetKey ? { ...prev, deepScanJobId: null } : prev));
         window.clearInterval(timer);
       }
     }, 5500);
     return () => window.clearInterval(timer);
-  }, [effective.deepScanJobId]);
+  }, [effective.deepScanJobId, runKey, setActiveResults]);
 
   const handleRetry = useCallback(() => {
     setRetryNonce((n) => n + 1);
   }, []);
+
+  const handleResetFilters = useCallback(() => {
+    setGradeFilter('ANY');
+    setShipsOnly(false);
+    setInStockOnly(false);
+  }, []);
+
+  const hasActiveFilters = gradeFilter !== 'ANY' || shipsOnly || inStockOnly;
 
   const filtered = useMemo(() => {
     const out = effective.listings.filter((item) => {
@@ -362,7 +404,8 @@ export const Results: React.FC = () => {
   }, [effective.listings, gradeFilter, shipsOnly, inStockOnly, sortBy]);
 
   const handleToggleSave = async () => {
-    if (!fingerprint) return;
+    const fp = effective.fingerprint;
+    if (!fp) return;
     const id = activeCrateId;
     if (!id) return;
     if (isSaved) {
@@ -375,18 +418,19 @@ export const Results: React.FC = () => {
         : null;
       await db.savedCrates.put({
         id,
-        artist: fingerprint.artist,
-        title: fingerprint.title,
-        label: fingerprint.label,
-        catalog_no: fingerprint.catalog_no,
-        barcode_ean: fingerprint.barcode_ean,
-        press_year: fingerprint.press_year,
-        cover_url: fingerprint.cover_url ?? null,
+        artist: fp.artist,
+        title: fp.title,
+        label: fp.label,
+        catalog_no: fp.catalog_no,
+        barcode_ean: fp.barcode_ean,
+        press_year: fp.press_year,
+        cover_url: fp.cover_url ?? null,
         targetZar: lowest ? Math.round(lowest) : 1500,
         lowestSeenZar: lowest,
         availableNow: effective.listings.some((l) => l.in_stock),
         savedAt: new Date().toISOString(),
-        fingerprint,
+        fingerprint: fp,
+        listings: effective.listings,
       });
       setSavedCrateId(id);
       pushToast(COPY.results.savedToast, 'trust');
@@ -394,33 +438,45 @@ export const Results: React.FC = () => {
   };
 
   const isDemoBarcode =
-    fingerprint?.barcode_ean === DEMO_FIXTURE_EAN || barcodeParam === DEMO_FIXTURE_EAN;
+    effective.fingerprint?.barcode_ean === DEMO_FIXTURE_EAN || barcodeParam === DEMO_FIXTURE_EAN;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
-      {fingerprint && (
+    <div className="mx-auto max-w-7xl px-4 py-2 sm:px-6 sm:py-6">
+      <div className="mb-2 sm:mb-4">
+        <SearchBar
+          compact
+          initialValue={queryParam || barcodeParam}
+          loading={effective.loading}
+          onSubmitText={(q) => runSearch({ kind: 'text', value: q })}
+          onOpenScanner={openScanner}
+        />
+      </div>
+
+      {effective.fingerprint ? (
         <FingerprintHeader
-          fingerprint={fingerprint}
-          fpKey={resolvedFpKey || fpKey}
+          fingerprint={effective.fingerprint}
+          fpKey={effective.resolvedFpKey || fpKey}
           currency={currency}
           fx={fx}
           isSaved={isSaved}
           onPlayPreview={() => {
-            if (!fingerprint.preview_url) return;
+            if (!effective.fingerprint?.preview_url) return;
             setPreviewTrack({
-              url: fingerprint.preview_url,
-              title: fingerprint.track_name || fingerprint.title,
-              artist: fingerprint.artist,
-              coverUrl: fingerprint.cover_url ?? null,
+              url: effective.fingerprint.preview_url,
+              title: effective.fingerprint.track_name || effective.fingerprint.title,
+              artist: effective.fingerprint.artist,
+              coverUrl: effective.fingerprint.cover_url ?? null,
             });
           }}
           onToggleSave={handleToggleSave}
           onOpenAlert={() => setAlertOpen(true)}
         />
-      )}
+      ) : effective.loading ? (
+        <FingerprintHeaderSkeleton />
+      ) : null}
 
       {isDemoBarcode && (
-        <div className="mt-4 rounded-lg border border-border bg-secondary px-4 py-2.5 text-xs text-muted-foreground">
+        <div className="mt-3 rounded-lg border border-border bg-secondary px-4 py-2 text-xs text-muted-foreground sm:mt-4 sm:py-2.5">
           {COPY.scanner.demoFixtureLabel}
         </div>
       )}
@@ -430,16 +486,19 @@ export const Results: React.FC = () => {
         shipsOnly={shipsOnly}
         inStockOnly={inStockOnly}
         sortBy={sortBy}
+        resultCount={effective.loading ? undefined : filtered.length}
+        totalCount={effective.loading ? undefined : effective.listings.length}
         onGradeChange={setGradeFilter}
         onToggleShips={() => setShipsOnly((v) => !v)}
         onToggleInStock={() => setInStockOnly((v) => !v)}
         onSortChange={setSortBy}
+        onResetFilters={handleResetFilters}
         onOpenGrades={openGrades}
       />
 
       {effective.loading && (
-        <div className="mt-6">
-          <p className="mb-4 text-xs text-muted-foreground" aria-live="polite">
+        <div className="mt-4 sm:mt-6">
+          <p className="mb-3 text-xs text-muted-foreground sm:mb-4" aria-live="polite">
             {effective.progressText}
           </p>
           <ListingSkeletonGrid count={6} />
@@ -449,7 +508,7 @@ export const Results: React.FC = () => {
       {!effective.loading && effective.errorMessage && (
         <div
           role="alert"
-          className="mt-6 flex flex-col items-center justify-center rounded-xl border border-destructive/40 bg-card px-6 py-10 text-center"
+          className="mt-4 flex flex-col items-center justify-center rounded-xl border border-destructive/40 bg-card px-6 py-10 text-center sm:mt-6"
         >
           <AlertCircle className="h-8 w-8 text-destructive" aria-hidden="true" />
           <h2 className="mt-3 text-base font-semibold text-foreground">
@@ -468,7 +527,7 @@ export const Results: React.FC = () => {
       )}
 
       {!effective.loading && !effective.errorMessage && filtered.length > 0 && (
-        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:mt-6 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
           {filtered.map((item) => (
             <ListingCard key={item.id} listing={item} onViewBreakdown={setReceiptListing} />
           ))}
@@ -476,13 +535,10 @@ export const Results: React.FC = () => {
       )}
 
       {!effective.loading && !effective.errorMessage && filtered.length === 0 && (
-        <div className="mt-6">
+        <div className="mt-4 sm:mt-6">
           <EmptyState
-            onClearFilters={() => {
-              setGradeFilter('ANY');
-              setShipsOnly(false);
-              setInStockOnly(false);
-            }}
+            hasActiveFilters={hasActiveFilters}
+            onClearFilters={handleResetFilters}
             onSaveAlert={() => setAlertOpen(true)}
           />
         </div>
@@ -505,12 +561,15 @@ export const Results: React.FC = () => {
       <AlertModal
         open={alertOpen}
         defaultTitle={
-          fingerprint
-            ? `${fingerprint.artist} — ${fingerprint.title}`
+          effective.fingerprint
+            ? `${effective.fingerprint.artist} — ${effective.fingerprint.title}`
             : queryParam || COPY.alertsModal.defaultWatch
         }
         defaultQuery={
-          queryParam || (fingerprint ? `${fingerprint.artist} ${fingerprint.title}` : '')
+          queryParam ||
+          (effective.fingerprint
+            ? `${effective.fingerprint.artist} ${effective.fingerprint.title}`
+            : '')
         }
         onClose={() => setAlertOpen(false)}
       />

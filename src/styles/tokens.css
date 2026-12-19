@@ -10,9 +10,9 @@
   --color-primary-foreground: oklch(20% 0 0); /* #161616 */
   --color-accent: oklch(32% 0.03 85); /* #3A3221 */
   --color-accent-foreground: oklch(85% 0.1 85); /* #ECC980 */
-  --color-trust: oklch(64% 0.15 160); /* #00A76C */
+  --color-trust: oklch(73% 0.15 160); /* WCAG >= 4.5:1 on bg, card & trust/10 tint */
   --color-trust-foreground: oklch(98% 0 0); /* #F8F8F8 */
-  --color-destructive: oklch(62% 0.2 27); /* #E6443D */
+  --color-destructive: oklch(70% 0.19 27); /* WCAG >= 4.5:1 on bg & card */
   --color-foreground: oklch(95% 0.01 85); /* #F1EEE7 */
   --color-muted-foreground: oklch(70% 0.015 85); /* #A39E94 */
   --color-border: oklch(100% 0 0 / 0.1);
@@ -24,17 +24,55 @@
   --radius: 0.5rem;
 }
 
+:root {
+  --header-h: 4rem;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --bottom-nav-h: calc(4rem + var(--safe-bottom));
+  --bottom-nav-fab-clear: calc(5.25rem + var(--safe-bottom));
+  --z-filter: 30;
+  --z-header: 40;
+  --z-bottom-nav: 40;
+  --z-player: 42;
+  --z-toast: 45;
+  --z-modal: 50;
+  --z-scanner: 55;
+  --z-turnstile: 60;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --bottom-nav-h: 0px;
+    --bottom-nav-fab-clear: 1rem;
+  }
+}
+
 @layer base {
   html {
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
+    overflow-x: clip;
+    scroll-padding-top: calc(var(--header-h) + 3.5rem);
+  }
+
+  body {
+    overflow-x: clip;
   }
 
   *:focus-visible {
     outline: 2px solid var(--color-ring);
     outline-offset: 2px;
   }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .record-disc {
@@ -84,10 +122,40 @@
   animation: scanline-sweep 2.2s ease-in-out infinite;
 }
 
+@keyframes sheet-slide-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0.85;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes drawer-slide-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.sheet-enter {
+  animation: sheet-slide-up 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.drawer-enter {
+  animation: drawer-slide-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .record-disc,
   .record-disc-spinning,
-  .scanline-pulse {
+  .scanline-pulse,
+  .sheet-enter,
+  .drawer-enter {
     animation: none !important;
     transition: none !important;
   }

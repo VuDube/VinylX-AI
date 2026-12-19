@@ -32,7 +32,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm"
+      className="fixed inset-0 z-[var(--z-modal)] flex justify-end bg-black/70 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label={COPY.nav.menuAria}
@@ -42,7 +42,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
     >
       <div
         ref={panelRef}
-        className="flex h-full w-full max-w-xs flex-col justify-between border-l border-border bg-card p-6"
+        className="drawer-enter flex h-[100dvh] w-full max-w-xs flex-col justify-between overflow-y-auto overscroll-contain border-l border-border bg-card px-6 pt-[calc(1.5rem+var(--safe-top))] pb-[calc(1.5rem+var(--safe-bottom))]"
       >
         <div>
           <div className="flex items-center justify-between border-b border-border pb-4">

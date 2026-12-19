@@ -125,11 +125,15 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
 
   const handleGalleryFile = async (file: File) => {
     if (mode === 'barcode') {
-      const hit = await decodeBarcodeFromBlob(file);
-      if (hit) {
-        setStatusMessage(`${COPY.scanner.detectedPrefix} ${hit.rawValue}`);
-        onDetectedBarcode(hit.rawValue);
-        return;
+      try {
+        const hit = await decodeBarcodeFromBlob(file);
+        if (hit) {
+          setStatusMessage(`${COPY.scanner.detectedPrefix} ${hit.rawValue}`);
+          onDetectedBarcode(hit.rawValue);
+          return;
+        }
+      } catch {
+        // Fall through to sleeve crop modal if image cannot be decoded as barcode
       }
     }
     onCapturedSleeve(file);
@@ -138,12 +142,12 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
   return (
     <div
       ref={dialogRef}
-      className="fixed inset-0 z-50 flex flex-col justify-between bg-background/95 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[var(--z-scanner)] flex h-[100dvh] flex-col justify-between bg-background/95 pt-[calc(0.75rem+var(--safe-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[calc(0.75rem+var(--safe-bottom))] pl-[max(1rem,env(safe-area-inset-left))] backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-labelledby="scanner-title"
     >
-      <div className="mx-auto flex w-full max-w-2xl items-center justify-between gap-3">
+      <div className="mx-auto flex w-full max-w-2xl shrink-0 items-center justify-between gap-3">
         <h2 id="scanner-title" className="font-display text-lg font-bold text-foreground">
           {COPY.scanner.title}
         </h2>
@@ -153,6 +157,7 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
               type="button"
               onClick={handleToggleTorch}
               aria-label={COPY.scanner.torch}
+              aria-pressed={torchOn}
               className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border ${
                 torchOn
                   ? 'border-primary bg-accent text-primary'
@@ -173,29 +178,30 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
         </div>
       </div>
 
-      <div className="mx-auto my-4 flex w-full max-w-md flex-1 flex-col items-center justify-center">
-        <div className="relative aspect-square w-full overflow-hidden rounded-lg border border-primary/50 bg-black">
+      <div className="mx-auto my-2 flex min-h-0 w-full max-w-md flex-1 flex-col items-center justify-center overflow-y-auto py-1">
+        <div className="relative aspect-square max-h-[42dvh] w-full max-w-[min(100%,42dvh)] shrink-0 overflow-hidden rounded-lg border border-primary/50 bg-black">
           {cameraError ? (
-            <div className="flex h-full flex-col items-center justify-center p-6 text-center text-sm text-muted-foreground">
-              <Camera className="mb-3 h-10 w-10 text-primary/70" />
+            <div className="flex h-full flex-col items-center justify-center p-4 text-center text-sm text-muted-foreground">
+              <Camera className="mb-2 h-9 w-9 text-primary/70" />
               <p>{cameraError}</p>
             </div>
           ) : (
             <video ref={videoRef} playsInline muted className="h-full w-full object-cover" />
           )}
 
-          <div className="pointer-events-none absolute inset-6 rounded-md border-2 border-primary/70">
+          <div className="pointer-events-none absolute inset-4 rounded-md border-2 border-primary/70 sm:inset-6">
             <div className="scanline-pulse absolute left-2 right-2 top-1/2 h-0.5 bg-primary shadow-[0_0_10px_#D1A84B]" />
           </div>
         </div>
 
-        <p aria-live="polite" className="mt-3 text-center text-xs text-muted-foreground">
+        <p aria-live="polite" className="mt-2.5 text-center text-xs text-muted-foreground">
           {statusMessage}
         </p>
 
-        <div className="mt-4 flex items-center gap-1 rounded-lg border border-border bg-card p-1">
+        <div className="mt-3 flex shrink-0 items-center gap-1 rounded-lg border border-border bg-card p-1">
           <button
             type="button"
+            aria-pressed={mode === 'barcode'}
             onClick={() => {
               setMode('barcode');
               setStatusMessage(COPY.scanner.alignHint);
@@ -208,6 +214,7 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
           </button>
           <button
             type="button"
+            aria-pressed={mode === 'cover'}
             onClick={() => {
               setMode('cover');
               setStatusMessage(COPY.scanner.cropHint);
@@ -221,7 +228,7 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
         </div>
       </div>
 
-      <div className="mx-auto flex w-full max-w-md flex-col gap-2">
+      <div className="mx-auto flex w-full max-w-md shrink-0 flex-col gap-2">
         {mode === 'cover' && !cameraError && (
           <button
             type="button"

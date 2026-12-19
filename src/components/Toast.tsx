@@ -6,6 +6,7 @@ import { useAppStore } from '../lib/store';
 export const ToastStack: React.FC = () => {
   const toasts = useAppStore((s) => s.toasts);
   const dismissToast = useAppStore((s) => s.dismissToast);
+  const hasPreview = useAppStore((s) => Boolean(s.previewTrack));
 
   useEffect(() => {
     if (toasts.length === 0) return;
@@ -21,7 +22,11 @@ export const ToastStack: React.FC = () => {
   return (
     <div
       aria-live="polite"
-      className="fixed top-18 left-4 right-4 z-50 flex flex-col gap-2 sm:top-auto sm:bottom-6 sm:left-auto sm:right-6 sm:w-80"
+      className={`fixed left-4 right-4 z-[var(--z-toast)] flex flex-col gap-2 md:left-auto md:right-6 md:w-80 ${
+        hasPreview
+          ? 'bottom-[calc(var(--bottom-nav-fab-clear)+5.75rem)] md:bottom-28'
+          : 'bottom-[var(--bottom-nav-fab-clear)] md:bottom-6'
+      }`}
     >
       {toasts.map((toast) => {
         const borderClass =

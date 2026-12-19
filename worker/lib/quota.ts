@@ -136,7 +136,7 @@ export class QuotaGovernor {
     budget?: RequestBudget,
   ): Promise<boolean> {
     if (this.isolateNeurons + estimatedNeurons >= AI_SOFT_NEURON_CAP) return false;
-    if (budget && !consumeSubrequest(budget)) return false;
+    if (budget && (!canContinueOptional(budget) || !consumeSubrequest(budget))) return false;
     const stored = (await kv.get<number>(`budget:${day}:neurons`, 'json')) ?? 0;
     const current = Math.max(this.isolateNeurons, stored);
     return current + estimatedNeurons < AI_SOFT_NEURON_CAP;

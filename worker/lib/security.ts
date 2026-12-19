@@ -1,6 +1,6 @@
 export const CSP_HEADER_VALUE = [
   "default-src 'self'",
-  "script-src 'self' https://challenges.cloudflare.com",
+  "script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com",
   'frame-src https://challenges.cloudflare.com',
   "connect-src 'self' https://challenges.cloudflare.com",
   "img-src 'self' data: blob:",

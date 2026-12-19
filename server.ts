@@ -170,6 +170,7 @@ function buildLocalEnv(): Env {
     ...(process.env.ENABLE_WEB_PUSH ? { ENABLE_WEB_PUSH: process.env.ENABLE_WEB_PUSH } : {}),
     ...(process.env.VAPID_PUBLIC_KEY ? { VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY } : {}),
     ...(process.env.VAPID_PRIVATE_KEY ? { VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY } : {}),
+    ...(process.env.MODEL_RELEASE_TAG ? { MODEL_RELEASE_TAG: process.env.MODEL_RELEASE_TAG } : {}),
     LOCAL_GEMINI_RUNNER: runLocalGemini,
   };
 }
@@ -194,8 +195,8 @@ function setSecurityResponseHeaders(
     if (isDev) {
       csp = csp
         .replace(
-          "script-src 'self' https://challenges.cloudflare.com",
-          "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com",
+          "script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com",
+          "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://challenges.cloudflare.com",
         )
         .replace(
           "connect-src 'self' https://challenges.cloudflare.com",

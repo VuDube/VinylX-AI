@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Bell, Disc3, Search, Trash2 } from 'lucide-react';
-import { useOutletContext } from 'react-router';
+import { useLocation, useOutletContext } from 'react-router';
 import { COPY } from '../copy';
 import {
   db,
@@ -14,7 +14,83 @@ import { queryOfflineSearchIndex, seedOfflineSearchIndex } from '../lib/search-c
 import { useAppStore } from '../lib/store';
 import type { AppShellContext } from './Home';
 
+const CrateCapControl: React.FC<{
+  item: SavedCrateItem;
+  onChange: (item: SavedCrateItem, nextZar: number) => void;
+}> = ({ item, onChange }) => {
+  const currency = useAppStore((s) => s.currency);
+  const fx = useAppStore((s) => s.fx);
+  const [draft, setDraft] = useState<string | null>(null);
+
+  const clampCap = (n: number) => Math.max(100, Math.min(25000, Math.round(n)));
+
+  const handleNumericChange = (raw: string) => {
+    setDraft(raw);
+    const parsed = Number(raw);
+    if (raw.trim() !== '' && Number.isFinite(parsed) && parsed >= 100 && parsed <= 25000) {
+      onChange(item, clampCap(parsed));
+    }
+  };
+
+  const handleNumericBlur = () => {
+    if (draft !== null) {
+      const parsed = Number(draft);
+      if (Number.isFinite(parsed) && draft.trim() !== '') {
+        onChange(item, clampCap(parsed));
+      }
+      setDraft(null);
+    }
+  };
+
+  return (
+    <>
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="text-muted-foreground">{COPY.saved.targetCap}</span>
+        <span className="font-mono font-semibold tabular-nums text-primary">
+          {formatMoneyFromZar(item.targetZar, currency, fx)}
+        </span>
+      </div>
+      <div className="mt-2 flex items-center gap-2">
+        <input
+          type="range"
+          min={350}
+          max={4500}
+          step={50}
+          value={Math.max(350, Math.min(4500, item.targetZar))}
+          aria-label={`${COPY.saved.targetSliderAriaPrefix} ${item.title}`}
+          onChange={(e) => {
+            setDraft(null);
+            onChange(item, Number(e.target.value));
+          }}
+          className="min-w-0 flex-1 accent-primary cursor-pointer"
+        />
+        <label className="sr-only" htmlFor={`cap-input-${item.id}`}>
+          {`${COPY.saved.targetInputLabel} for ${item.title} (ZAR)`}
+        </label>
+        <div className="relative flex shrink-0 items-center">
+          <span className="pointer-events-none absolute left-2 font-mono text-xs text-muted-foreground">
+            R
+          </span>
+          <input
+            id={`cap-input-${item.id}`}
+            type="number"
+            inputMode="numeric"
+            min={100}
+            max={25000}
+            step={50}
+            value={draft ?? String(item.targetZar)}
+            onChange={(e) => handleNumericChange(e.target.value)}
+            onBlur={handleNumericBlur}
+            className="min-h-[44px] w-24 rounded-md border border-input bg-secondary py-1 pl-5 pr-2 text-right font-mono text-xs tabular-nums text-foreground"
+          />
+        </div>
+      </div>
+    </>
+  );
+};
+
 export const Saved: React.FC = () => {
+  const location = useLocation();
   const { runSearch } = useOutletContext<AppShellContext>();
   const currency = useAppStore((s) => s.currency);
   const fx = useAppStore((s) => s.fx);
@@ -43,6 +119,13 @@ export const Saved: React.FC = () => {
       setOfflineResults(entries);
     });
   }, [fx.rates]);
+
+  useEffect(() => {
+    if (location.hash === '#alerts') {
+      const target = document.getElementById('alerts');
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [location.hash, alerts.length]);
 
   useEffect(() => {
     const q = offlineQuery.trim();
@@ -114,30 +197,15 @@ export const Saved: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleRemoveCrate(item.id)}
-                    aria-label={item.title}
+                    aria-label={`${COPY.saved.removeCrateAriaPrefix} ${item.title}`}
                     className="flex min-h-[44px] min-w-[44px] -mr-2 -mt-2 items-center justify-center text-muted-foreground hover:text-destructive cursor-pointer"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
 
                 <div className="mt-4 border-t border-border pt-3">
-                  <div className="flex justify-between text-xs">
-                    <span className="text-muted-foreground">{COPY.saved.targetCap}</span>
-                    <span className="font-mono font-semibold tabular-nums text-primary">
-                      {formatMoneyFromZar(item.targetZar, currency, fx)}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={350}
-                    max={4500}
-                    step={50}
-                    value={item.targetZar}
-                    aria-label={item.title}
-                    onChange={(e) => handleTargetChange(item, Number(e.target.value))}
-                    className="mt-2 w-full accent-primary cursor-pointer"
-                  />
+                  <CrateCapControl item={item} onChange={handleTargetChange} />
                   <button
                     type="button"
                     onClick={() =>
@@ -154,7 +222,7 @@ export const Saved: React.FC = () => {
         )}
       </section>
 
-      <section id="alerts" className="border-t border-border pt-8">
+      <section id="alerts" className="scroll-mt-20 border-t border-border pt-8">
         <h2 className="font-display text-2xl font-bold text-foreground">
           {COPY.saved.activeAlertsHeading}
         </h2>
@@ -165,7 +233,7 @@ export const Saved: React.FC = () => {
             {alerts.map((alert) => (
               <div key={alert.id} className="flex items-center justify-between gap-4 px-4 py-3">
                 <div className="flex min-w-0 items-center gap-3">
-                  <Bell className="h-4 w-4 shrink-0 text-primary" />
+                  <Bell className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-foreground">{alert.title}</p>
                     <p className="font-mono text-xs tabular-nums text-muted-foreground">
@@ -176,10 +244,10 @@ export const Saved: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleRemoveAlert(alert.id)}
-                  aria-label={alert.title}
+                  aria-label={`${COPY.saved.removeAlertAriaPrefix} ${alert.title}`}
                   className="flex min-h-[44px] min-w-[44px] items-center justify-center text-muted-foreground hover:text-destructive cursor-pointer"
                 >
-                  <Trash2 className="h-4 w-4" />
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
             ))}

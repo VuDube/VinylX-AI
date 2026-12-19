@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { FingerprintData } from '../../shared/types';
+import type { FingerprintData, ListingData } from '../../shared/types';
 
 export interface SavedCrateItem {
   id: string;
@@ -15,6 +15,7 @@ export interface SavedCrateItem {
   availableNow: boolean;
   savedAt: string;
   fingerprint: FingerprintData;
+  listings?: ListingData[];
 }
 
 export interface PriceAlertItem {
@@ -36,6 +37,7 @@ export interface RecentCheckItem {
   lowestZar: number | null;
   checkedAt: string;
   fingerprint: FingerprintData;
+  listings?: ListingData[];
 }
 
 export interface OfflineCatalogEntry {

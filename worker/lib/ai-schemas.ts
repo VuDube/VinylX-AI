@@ -116,3 +116,47 @@ export function deterministicHeuristicParse(text: string): FingerprintSchemaType
     confidence,
   };
 }
+
+/**
+ * Deterministic pre-router (Phase 3 quota optimization):
+ * Skips Workers AI / external LLM calls when the input already parses cleanly
+ * into a high-confidence structured fingerprint (valid barcode, explicit catalog
+ * number + title, or clean "Artist - Title" format without ambiguous descriptors).
+ */
+export function resolveDeterministicFingerprint(text: string): FingerprintSchemaType | null {
+  const cleaned = text.trim();
+  if (!cleaned || cleaned.length < 3) return null;
+
+  // Reject vague or non-vinyl queries so they go through proper resolution/flagging
+  if (
+    /\b(cd|compact disc|mp3|flac|cassette|digital|recommend|similar|like|best|top)\b/i.test(
+      cleaned,
+    )
+  ) {
+    return null;
+  }
+
+  const parsed = deterministicHeuristicParse(cleaned);
+  const hasBarcode = Boolean(parsed.barcode_ean);
+  const hasCatno = Boolean(parsed.catalog_no);
+  const hasArtistAndTitle =
+    parsed.artist !== 'Unknown Artist' &&
+    parsed.artist.length >= 2 &&
+    parsed.title.length >= 2 &&
+    parsed.confidence >= 0.6;
+
+  // Route deterministically on EAN/UPC barcode, unambiguous catalog number + title,
+  // or clean "Artist - Title" format (0 AI neurons spent).
+  if (hasBarcode) {
+    return { ...parsed, confidence: Math.max(parsed.confidence, 0.85) };
+  }
+  if (hasCatno && parsed.title.length >= 2 && parsed.confidence >= 0.78) {
+    return parsed;
+  }
+  if (hasArtistAndTitle && cleaned.length <= 120) {
+    return { ...parsed, confidence: Math.max(parsed.confidence, 0.72) };
+  }
+
+  return null;
+}
+

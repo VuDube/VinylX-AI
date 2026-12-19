@@ -1,6 +1,6 @@
 import React from 'react';
 import { ChevronDown, Menu } from 'lucide-react';
-import { Link, NavLink } from 'react-router';
+import { Link, NavLink, useLocation } from 'react-router';
 import type { CurrencyCode } from '../../shared/types';
 import { COPY } from '../copy';
 import { useAppStore } from '../lib/store';
@@ -17,9 +17,14 @@ const CURRENCIES: CurrencyCode[] = ['ZAR', 'USD', 'EUR', 'GBP', 'AUD'];
 export const Header: React.FC<HeaderProps> = ({ isSearching = false, onOpenMenu, onOpenScan }) => {
   const currency = useAppStore((s) => s.currency);
   const setCurrency = useAppStore((s) => s.setCurrency);
+  const location = useLocation();
+  const isSearchArea =
+    location.pathname === '/' ||
+    location.pathname.startsWith('/search') ||
+    location.pathname.startsWith('/record');
 
   return (
-    <header className="sticky top-0 z-40 h-16 border-b border-border bg-background/95 backdrop-blur-md">
+    <header className="sticky top-0 z-[var(--z-header)] h-16 border-b border-border bg-background/95 backdrop-blur-md">
       <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
         <Link
           to="/"
@@ -46,16 +51,15 @@ export const Header: React.FC<HeaderProps> = ({ isSearching = false, onOpenMenu,
           aria-label={COPY.nav.primaryAria}
           className="hidden items-center gap-4 text-sm font-medium text-muted-foreground md:flex"
         >
-          <NavLink
+          <Link
             to="/"
-            className={({ isActive }) =>
-              `flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center px-1.5 whitespace-nowrap transition-colors hover:text-foreground ${
-                isActive ? 'text-foreground' : ''
-              }`
-            }
+            aria-current={isSearchArea ? 'page' : undefined}
+            className={`flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center px-1.5 whitespace-nowrap transition-colors hover:text-foreground ${
+              isSearchArea ? 'text-foreground underline decoration-primary decoration-2 underline-offset-8' : ''
+            }`}
           >
             {COPY.nav.search}
-          </NavLink>
+          </Link>
           <button
             type="button"
             onClick={onOpenScan}

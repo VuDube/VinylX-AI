@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { COPY } from '../copy';
 import { checkPushSupport, createPriceAlert, registerWebPushForAlerts } from '../lib/alerts';
+import { formatMoneyFromZar } from '../lib/fx-display';
 import { useAppStore } from '../lib/store';
 import { useModalA11y } from '../lib/useModalA11y';
 
@@ -19,6 +20,8 @@ export const AlertModal: React.FC<AlertModalProps> = ({
   onClose,
 }) => {
   const pushToast = useAppStore((s) => s.pushToast);
+  const currency = useAppStore((s) => s.currency);
+  const fx = useAppStore((s) => s.fx);
   const [maxZar, setMaxZar] = useState(1500);
   const [notifyLocal, setNotifyLocal] = useState(true);
   const [enablePush, setEnablePush] = useState(false);
@@ -56,7 +59,7 @@ export const AlertModal: React.FC<AlertModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+      className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-black/75 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="alert-modal-title"
@@ -67,9 +70,9 @@ export const AlertModal: React.FC<AlertModalProps> = ({
       <form
         ref={formRef}
         onSubmit={handleSave}
-        className="w-full max-w-md rounded-lg border border-border bg-card p-6"
+        className="sheet-enter max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-lg border border-border bg-card px-5 pb-6 pt-4 sm:px-6"
       >
-        <div className="flex items-center justify-between border-b border-border pb-3">
+        <div className="sticky top-0 z-10 -mx-5 flex items-center justify-between border-b border-border bg-card/95 px-5 pb-3 pt-1 backdrop-blur-sm sm:-mx-6 sm:px-6">
           <h2 id="alert-modal-title" className="font-display text-xl font-bold text-foreground">
             {COPY.alertsModal.title}
           </h2>
@@ -90,7 +93,9 @@ export const AlertModal: React.FC<AlertModalProps> = ({
             <label htmlFor="alert-max-zar" className="text-muted-foreground">
               {COPY.alertsModal.budgetLabel}
             </label>
-            <span className="font-mono font-semibold tabular-nums text-primary">R{maxZar}</span>
+            <span className="font-mono font-semibold tabular-nums text-primary">
+              {formatMoneyFromZar(maxZar, currency, fx)}
+            </span>
           </div>
           <input
             id="alert-max-zar"

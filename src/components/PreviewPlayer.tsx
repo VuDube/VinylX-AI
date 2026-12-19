@@ -43,7 +43,7 @@ export const PreviewPlayer: React.FC = () => {
   return (
     <aside
       aria-label={COPY.preview.playerAria}
-      className="fixed bottom-18 left-3 right-3 z-30 mx-auto max-w-xl rounded-lg border border-primary/30 bg-card/95 p-3 shadow-2xl backdrop-blur-md md:bottom-4"
+      className="fixed bottom-[var(--bottom-nav-fab-clear)] left-3 right-3 z-[var(--z-player)] mx-auto max-w-xl rounded-lg border border-primary/30 bg-card/95 p-3 shadow-2xl backdrop-blur-md md:bottom-4"
     >
       <audio
         ref={audioRef}

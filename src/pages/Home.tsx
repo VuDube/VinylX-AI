@@ -74,16 +74,32 @@ export const Home: React.FC = () => {
 
       {recents.length > 0 && (
         <section className="mt-14" aria-labelledby="recent-heading">
-          <h2 id="recent-heading" className="font-display text-2xl font-bold text-foreground">
-            {COPY.home.recentlyChecked}
-          </h2>
-          <div className="mt-4 flex snap-x gap-4 overflow-x-auto pb-2">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="recent-heading" className="font-display text-2xl font-bold text-foreground">
+              {COPY.home.recentlyChecked}
+            </h2>
+            <button
+              type="button"
+              onClick={() => {
+                db.recentChecks
+                  .clear()
+                  .then(() => {
+                    setRecents([]);
+                  })
+                  .catch(() => undefined);
+              }}
+              className="min-h-[44px] rounded-md px-3 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              {COPY.home.clearRecents}
+            </button>
+          </div>
+          <div className="mt-4 flex snap-x gap-3 overflow-x-auto pb-2 sm:gap-4">
             {recents.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => runSearch({ kind: 'text', value: `${item.artist} - ${item.title}` })}
-                className="w-56 shrink-0 snap-start rounded-lg border border-border bg-card p-3 text-left transition-colors hover:border-primary/50 cursor-pointer"
+                className="w-44 shrink-0 snap-start rounded-lg border border-border bg-card p-3 text-left transition-colors hover:border-primary/50 cursor-pointer sm:w-56"
               >
                 <div className="flex aspect-square items-center justify-center overflow-hidden rounded bg-secondary">
                   {item.cover_url ? (

@@ -4,7 +4,9 @@ import { COPY } from '../../src/copy';
 
 const VIEWPORTS = [
   { width: 320, height: 568 },
+  { width: 360, height: 740 },
   { width: 375, height: 812 },
+  { width: 390, height: 844 },
   { width: 768, height: 1024 },
   { width: 1024, height: 768 },
   { width: 1440, height: 900 },

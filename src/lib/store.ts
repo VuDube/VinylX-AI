@@ -51,6 +51,7 @@ interface VinylStoreState {
   clearanceFeeZar: number;
   showForwarders: boolean;
   offlinePreview: boolean;
+  offlineHelperEnabled: boolean;
   fx: FxRatesData;
   activeFingerprint: FingerprintData | null;
   activeListings: ListingData[];
@@ -64,6 +65,7 @@ interface VinylStoreState {
   setClearanceFeeZar: (v: number) => void;
   setShowForwarders: (v: boolean) => void;
   setOfflinePreview: (v: boolean) => void;
+  setOfflineHelperEnabled: (v: boolean) => void;
   setFx: (fx: FxRatesData) => void;
   setActiveResults: (fp: FingerprintData | null, listings: ListingData[]) => void;
   setPreviewTrack: (track: PreviewTrackState | null) => void;
@@ -82,6 +84,7 @@ export const useAppStore = create<VinylStoreState>()(
       clearanceFeeZar: 150,
       showForwarders: true,
       offlinePreview: false,
+      offlineHelperEnabled: false,
       fx: {
         base: 'ZAR',
         date: '2026-12-17',
@@ -109,6 +112,7 @@ export const useAppStore = create<VinylStoreState>()(
         set({ clearanceFeeZar: Math.max(0, clearanceFeeZar) }),
       setShowForwarders: (showForwarders) => set({ showForwarders }),
       setOfflinePreview: (offlinePreview) => set({ offlinePreview }),
+      setOfflineHelperEnabled: (offlineHelperEnabled) => set({ offlineHelperEnabled }),
       setFx: (fx) => set({ fx }),
       setActiveResults: (activeFingerprint, activeListings) =>
         set({ activeFingerprint, activeListings }),
@@ -131,6 +135,7 @@ export const useAppStore = create<VinylStoreState>()(
         clearanceFeeZar: state.clearanceFeeZar,
         showForwarders: state.showForwarders,
         offlinePreview: state.offlinePreview,
+        offlineHelperEnabled: state.offlineHelperEnabled,
         fx: state.fx,
       }),
     },

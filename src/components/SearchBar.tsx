@@ -1,20 +1,22 @@
-import React, { useRef, useState } from 'react';
-import { Camera, ImagePlus, Loader2, Mic, Search, Square } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Camera, ImagePlus, Loader2, Mic, Search, Square, X } from 'lucide-react';
 import { COPY } from '../copy';
 
 interface SearchBarProps {
   initialValue?: string;
   loading?: boolean;
+  compact?: boolean;
   voiceEnabled?: boolean;
   onSubmitText: (query: string) => void;
   onOpenScanner: () => void;
-  onSelectPhotoFile: (file: File) => void;
+  onSelectPhotoFile?: (file: File) => void;
   onSubmitVoiceAudio?: (audioB64: string) => void;
 }
 
 export const SearchBar: React.FC<SearchBarProps> = ({
   initialValue = '',
   loading = false,
+  compact = false,
   voiceEnabled = false,
   onSubmitText,
   onOpenScanner,
@@ -34,6 +36,20 @@ export const SearchBar: React.FC<SearchBarProps> = ({
     setPrevInitialValue(initialValue);
     setValue(initialValue);
   }
+
+  // Focus search input when user presses '/' outside form fields
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (document.activeElement?.tagName ?? '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if ((document.activeElement as HTMLElement | null)?.isContentEditable) return;
+      e.preventDefault();
+      inputRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -93,102 +109,153 @@ export const SearchBar: React.FC<SearchBarProps> = ({
     }
   };
 
+  const inputId = compact ? 'refine-vinyl-search' : 'universal-vinyl-search';
+  const errorId = compact ? 'refine-vinyl-search-error' : 'vinyl-search-error';
+
   return (
     <form onSubmit={handleSubmit} className="w-full" role="search" noValidate>
       <div
-        className={`flex min-h-[56px] w-full items-center gap-1.5 rounded-lg border bg-card p-1.5 transition-colors focus-within:border-primary ${
+        className={`w-full rounded-lg border bg-card p-1.5 transition-colors focus-within:border-primary ${
           validationError ? 'border-destructive focus-within:border-destructive' : 'border-input'
+        } ${
+          compact
+            ? 'flex min-h-[48px] items-center gap-1'
+            : 'flex flex-col gap-1.5 sm:min-h-[56px] sm:flex-row sm:items-center sm:gap-1.5'
         }`}
       >
-        <Search aria-hidden="true" className="ml-2.5 h-5 w-5 shrink-0 text-muted-foreground" />
-        <label htmlFor="universal-vinyl-search" className="sr-only">
-          {COPY.home.searchPlaceholder}
-        </label>
-        <input
-          ref={inputRef}
-          id="universal-vinyl-search"
-          type="search"
-          value={value}
-          disabled={loading}
-          aria-invalid={Boolean(validationError)}
-          aria-describedby={validationError ? 'vinyl-search-error' : undefined}
-          onChange={(e) => {
-            setValue(e.target.value);
-            if (validationError) setValidationError(null);
-          }}
-          placeholder={recording ? COPY.home.voiceListening : COPY.home.searchPlaceholder}
-          className="h-11 min-w-0 flex-1 bg-transparent px-2 text-sm sm:text-base text-foreground placeholder:text-muted-foreground focus:outline-none disabled:opacity-60"
-        />
-
-        {voiceEnabled && onSubmitVoiceAudio && (
-          <button
-            type="button"
+        <div className="flex min-h-[44px] min-w-0 flex-1 items-center gap-1.5">
+          <Search
+            aria-hidden="true"
+            className="ml-2 h-4 w-4 shrink-0 text-muted-foreground sm:ml-2.5 sm:h-5 sm:w-5"
+          />
+          <label htmlFor={inputId} className="sr-only">
+            {compact ? COPY.results.refineSearchLabel : COPY.home.searchPlaceholder}
+          </label>
+          <input
+            ref={inputRef}
+            id={inputId}
+            type="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            value={value}
             disabled={loading}
-            onClick={toggleVoice}
-            aria-label={recording ? COPY.home.voiceStopAria : COPY.home.voiceStartAria}
-            className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md transition-colors cursor-pointer disabled:opacity-60 ${
+            aria-invalid={Boolean(validationError)}
+            aria-describedby={validationError ? errorId : undefined}
+            onChange={(e) => {
+              setValue(e.target.value);
+              if (validationError) setValidationError(null);
+            }}
+            placeholder={
               recording
-                ? 'bg-destructive/20 text-destructive'
-                : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+                ? COPY.home.voiceListening
+                : compact
+                  ? COPY.results.refineSearchLabel
+                  : COPY.home.searchPlaceholder
+            }
+            className="h-11 min-w-0 flex-1 bg-transparent px-1 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none disabled:opacity-60 sm:px-2 sm:text-base"
+          />
+          {value && !loading && (
+            <button
+              type="button"
+              onClick={() => {
+                setValue('');
+                setValidationError(null);
+                inputRef.current?.focus();
+              }}
+              aria-label={COPY.home.clearSearchAria}
+              className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        <div
+          className={`flex items-center gap-1.5 ${
+            compact
+              ? 'shrink-0'
+              : 'justify-between border-t border-border/70 pt-1.5 sm:border-t-0 sm:pt-0'
+          }`}
+        >
+          <div className="flex items-center gap-1">
+            {!compact && voiceEnabled && onSubmitVoiceAudio && (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={toggleVoice}
+                aria-label={recording ? COPY.home.voiceStopAria : COPY.home.voiceStartAria}
+                className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md transition-colors cursor-pointer disabled:opacity-60 ${
+                  recording
+                    ? 'bg-destructive/20 text-destructive'
+                    : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+                }`}
+              >
+                {recording ? <Square className="h-4 w-4" /> : <Mic className="h-5 w-5" />}
+              </button>
+            )}
+
+            <button
+              type="button"
+              disabled={loading}
+              onClick={onOpenScanner}
+              aria-label={COPY.home.cameraAria}
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground cursor-pointer disabled:opacity-60"
+            >
+              <Camera className={compact ? 'h-4 w-4' : 'h-5 w-5'} />
+            </button>
+
+            {!compact && onSelectPhotoFile && (
+              <>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => fileInputRef.current?.click()}
+                  aria-label={COPY.home.uploadAria}
+                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground cursor-pointer disabled:opacity-60"
+                >
+                  <ImagePlus className="h-5 w-5" />
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  aria-label={COPY.home.uploadAria}
+                  className="sr-only"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file && !loading) onSelectPhotoFile(file);
+                    e.target.value = '';
+                  }}
+                />
+              </>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            aria-busy={loading}
+            className={`flex min-h-[44px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-70 cursor-pointer ${
+              compact ? 'px-3.5 text-xs sm:px-4 sm:text-sm' : 'flex-1 px-5 sm:flex-none'
             }`}
           >
-            {recording ? <Square className="h-4 w-4" /> : <Mic className="h-5 w-5" />}
+            {loading ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <span>{COPY.home.searchingCta}</span>
+              </>
+            ) : (
+              COPY.home.searchCta
+            )}
           </button>
-        )}
-
-        <button
-          type="button"
-          disabled={loading}
-          onClick={onOpenScanner}
-          aria-label={COPY.home.cameraAria}
-          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground cursor-pointer disabled:opacity-60"
-        >
-          <Camera className="h-5 w-5" />
-        </button>
-
-        <button
-          type="button"
-          disabled={loading}
-          onClick={() => fileInputRef.current?.click()}
-          aria-label={COPY.home.uploadAria}
-          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground cursor-pointer disabled:opacity-60"
-        >
-          <ImagePlus className="h-5 w-5" />
-        </button>
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          aria-label={COPY.home.uploadAria}
-          className="sr-only"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file && !loading) onSelectPhotoFile(file);
-            e.target.value = '';
-          }}
-        />
-
-        <button
-          type="submit"
-          disabled={loading}
-          aria-busy={loading}
-          className="flex min-h-[44px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 sm:px-5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-70 cursor-pointer"
-        >
-          {loading ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              <span>{COPY.home.searchingCta}</span>
-            </>
-          ) : (
-            COPY.home.searchCta
-          )}
-        </button>
+        </div>
       </div>
 
       {validationError && (
         <p
-          id="vinyl-search-error"
+          id={errorId}
           role="alert"
           className="mt-2 px-1 text-xs font-medium text-destructive"
         >

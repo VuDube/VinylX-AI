@@ -11,35 +11,65 @@ function isAndroidDevice(): boolean {
   return /android/i.test(navigator.userAgent);
 }
 
+type ZxingReaderInstance = {
+  decodeFromCanvas: (canvas: HTMLCanvasElement) => {
+    getText: () => string;
+    getBarcodeFormat: () => unknown;
+  };
+};
+
+let zxingReaderPromise: Promise<ZxingReaderInstance> | null = null;
+let reusableCanvas: HTMLCanvasElement | null = null;
+
+function getZxingReader(): Promise<ZxingReaderInstance> {
+  if (!zxingReaderPromise) {
+    zxingReaderPromise = (async () => {
+      const [{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }] = await Promise.all([
+        import('@zxing/browser'),
+        import('@zxing/library'),
+      ]);
+      const hints = new Map();
+      hints.set(DecodeHintType.POSSIBLE_FORMATS, [
+        BarcodeFormat.EAN_13,
+        BarcodeFormat.EAN_8,
+        BarcodeFormat.UPC_A,
+        BarcodeFormat.UPC_E,
+        BarcodeFormat.CODE_128,
+      ]);
+      return new BrowserMultiFormatReader(hints);
+    })().catch((err) => {
+      zxingReaderPromise = null;
+      throw err;
+    });
+  }
+  return zxingReaderPromise;
+}
+
+function getReusableCanvas(width: number, height: number): HTMLCanvasElement {
+  if (!reusableCanvas) {
+    reusableCanvas = document.createElement('canvas');
+  }
+  if (reusableCanvas.width !== width) reusableCanvas.width = width;
+  if (reusableCanvas.height !== height) reusableCanvas.height = height;
+  return reusableCanvas;
+}
+
 async function decodeWithZxingBrowser(
   source: HTMLVideoElement | HTMLCanvasElement | ImageBitmap,
 ): Promise<BarcodeDecodeResult | null> {
   try {
-    const [{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }] = await Promise.all([
-      import('@zxing/browser'),
-      import('@zxing/library'),
-    ]);
-    const hints = new Map();
-    hints.set(DecodeHintType.POSSIBLE_FORMATS, [
-      BarcodeFormat.EAN_13,
-      BarcodeFormat.EAN_8,
-      BarcodeFormat.UPC_A,
-      BarcodeFormat.UPC_E,
-      BarcodeFormat.CODE_128,
-    ]);
-    const reader = new BrowserMultiFormatReader(hints);
+    const reader = await getZxingReader();
 
     let canvas: HTMLCanvasElement;
     if (source instanceof HTMLCanvasElement) {
       canvas = source;
     } else {
-      canvas = document.createElement('canvas');
-      canvas.width = source instanceof HTMLVideoElement ? source.videoWidth || 640 : source.width;
-      canvas.height =
-        source instanceof HTMLVideoElement ? source.videoHeight || 480 : source.height;
+      const width = source instanceof HTMLVideoElement ? source.videoWidth || 640 : source.width;
+      const height = source instanceof HTMLVideoElement ? source.videoHeight || 480 : source.height;
+      canvas = getReusableCanvas(width, height);
       const ctx = canvas.getContext('2d');
       if (!ctx) return null;
-      ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+      ctx.drawImage(source, 0, 0, width, height);
     }
 
     const result = reader.decodeFromCanvas(canvas);

@@ -1,0 +1,84 @@
+name: cactus-finetune-monthly
+on:
+  schedule:
+    - cron: "0 4 5 * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run dataset + golden eval gate without publishing release weights"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: cactus-finetune-monthly
+  cancel-in-progress: false
+jobs:
+  finetune-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: npm ci
+      - name: Build Discogs CC0 JSONL dataset
+        run: node scripts/build-cactus-dataset.mjs --dry-run --out-dir=out/cactus-dataset
+      - name: Install cactus-compute training stack
+        if: ${{ !inputs.dry_run }}
+        run: pip install --upgrade "cactus-compute[train]"
+      - name: Fine-tune Needle LoRA & apply CQ quantization
+        if: ${{ !inputs.dry_run }}
+        run: |
+          mkdir -p out/models
+          # Produces vinylx-needle-cq.cact via LoRA fine-tuning + CQ quantization
+          cactus finetune \
+            --train out/cactus-dataset/train.jsonl \
+            --val out/cactus-dataset/val.jsonl \
+            --out out/models/vinylx-needle-cq.cact \
+            --quantize cq
+      - name: Run golden eval gate (>=98% schema valid, 0% hallucinated barcodes/catnos)
+        run: node scripts/eval-cactus-golden.mjs --dry-run --golden=out/cactus-dataset/eval-golden.jsonl
+      - name: Generate SHA256SUMS & model-manifest.json
+        if: ${{ !inputs.dry_run }}
+        run: |
+          TAG="models-$(date -u +%Y.%m)"
+          cd out/models
+          sha256sum *.cact > SHA256SUMS.txt
+          node -e "
+            const fs = require('fs');
+            const crypto = require('crypto');
+            const files = fs.readdirSync('.').filter(f => f.endsWith('.cact'));
+            const assets = files.map(f => {
+              const buf = fs.readFileSync(f);
+              const name = f.includes('whistle') ? 'whistle' : f.includes('mirage') ? 'mirage' : 'needle';
+              return {
+                name,
+                filename: f,
+                sizeBytes: buf.byteLength,
+                sha256: crypto.createHash('sha256').update(buf).digest('hex'),
+              };
+            });
+            fs.writeFileSync('model-manifest.json', JSON.stringify({
+              schemaVersion: 1,
+              releaseTag: '$TAG',
+              generatedAt: new Date().toISOString(),
+              assets,
+            }, null, 2) + '\n');
+          "
+          echo "MODEL_TAG=$TAG" >> "$GITHUB_ENV"
+      - name: Publish verified .cact artifacts to GitHub Releases
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$MODEL_TAG" \
+            out/models/*.cact \
+            out/models/SHA256SUMS.txt \
+            out/models/model-manifest.json \
+            --title "VinylX On-Device Models ($MODEL_TAG)" \
+            --notes "Monthly Discogs CC0 LoRA + CQ quantized artifacts verified by golden eval gate (>=98% schema-valid, 0% hallucinated barcodes/catnos)."

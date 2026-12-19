@@ -71,7 +71,8 @@ for (const file of walk('src')) {
   const lines = content.split('\n');
   lines.forEach((line, idx) => {
     if (/^\s*(import|\/\/|\*)/.test(line)) return;
-    const literals = line.match(/(["'`])(?:(?=(\\?))\2.)*?\1|>[^<>{}]+</g) ?? [];
+    const lineNoDynImport = line.replace(/\bimport\s*\(\s*["'`][^"'`]+["'`]\s*\)/g, '');
+    const literals = lineNoDynImport.match(/(["'`])(?:(?=(\\?))\2.)*?\1|>[^<>{}]+</g) ?? [];
     for (const lit of literals) {
       const m = lit.match(pattern);
       if (m) {

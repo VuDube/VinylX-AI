@@ -45,7 +45,8 @@ function ensureContainer(): HTMLElement {
     el.id = 'vinylx-turnstile-slot';
     // Keep container visible & interactive when Cloudflare requires user interaction
     // under appearance: 'interaction-only' (never clipped via sr-only).
-    el.className = 'fixed bottom-4 left-1/2 z-[9999] -translate-x-1/2';
+    el.className =
+      'fixed bottom-[var(--bottom-nav-fab-clear)] left-1/2 z-[var(--z-turnstile)] -translate-x-1/2 md:bottom-4';
     document.body.appendChild(el);
   }
   return el;

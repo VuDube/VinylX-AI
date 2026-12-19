@@ -122,7 +122,7 @@ export async function identify(
     if (!req.audio_b64) {
       return c.json({ error: 'Please record a short audio clip first.' }, 400);
     }
-    const transcript = await transcribeVoiceWithWhisper(c.env, req.audio_b64);
+    const transcript = await transcribeVoiceWithWhisper(c.env, req.audio_b64, budget);
     if (!transcript) {
       return c.json({ error: 'Could not hear clearly — try typing your search.' }, 422);
     }

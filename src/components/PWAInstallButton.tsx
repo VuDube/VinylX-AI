@@ -51,14 +51,14 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
             role="dialog"
             aria-modal="true"
             aria-label={COPY.nav.install}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+            className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-black/70 p-4"
             onClick={(e) => {
               if (e.target === e.currentTarget) setShowIOSGuide(false);
             }}
           >
             <div
               ref={dialogRef}
-              className="w-full max-w-sm rounded-lg border border-border bg-card p-6 text-left"
+              className="sheet-enter max-h-[90dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-lg border border-border bg-card p-6 text-left"
             >
               <h3 className="font-display text-lg font-semibold text-foreground">
                 {COPY.nav.iosInstallTitle}

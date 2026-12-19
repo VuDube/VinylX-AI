@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import type { KVNamespaceLike } from '../worker/env';
+import { describe, expect, it, vi } from 'vitest';
+import type { Env, KVNamespaceLike } from '../worker/env';
+import { resolveFingerprintWithAi, transcribeVoiceWithWhisper } from '../worker/lib/ai';
+import { resolveDeterministicFingerprint } from '../worker/lib/ai-schemas';
 import { runPooled } from '../worker/lib/pool';
 import {
   canContinueOptional,
@@ -103,5 +105,84 @@ describe('Quota governor & budget enforcement (C4 / C13)', () => {
 
     await kv.put(`budget:${day}:scans`, '50');
     expect(await gov.canDispatchDeepScan(kv, ipHash2, day)).toBe(false);
+  });
+
+  it('routes clean Artist - Title, catalog number, and barcode queries deterministically with 0 AI neurons', async () => {
+    const aiRun = vi.fn();
+    const env: Env = {
+      VINYLX_CACHE: new MockKv(),
+      AI_GATEWAY_ID: 'vinylx',
+      GH_OWNER: 'test',
+      GH_REPO: 'vinylx-ai',
+      DISPLAY_CURRENCY_DEFAULT: 'ZAR',
+      AI: { run: aiRun },
+    };
+
+    expect(resolveDeterministicFingerprint('Miles Davis - Kind of Blue')?.artist).toBe(
+      'Miles Davis',
+    );
+    expect(resolveDeterministicFingerprint('5060162575605')?.barcode_ean).toBe('5060162575605');
+    expect(resolveDeterministicFingerprint('WARPLP180')?.catalog_no).toBe('WARPLP180');
+    expect(resolveDeterministicFingerprint('West London broken beat 2xLP')).toBeNull();
+    expect(resolveDeterministicFingerprint('Miles Davis CD album')).toBeNull();
+
+    const budget = createRequestBudget();
+    const res = await resolveFingerprintWithAi(
+      env,
+      { kind: 'text', text: 'Miles Davis - Kind of Blue' },
+      budget,
+    );
+    expect(res.aiUsed).toBe(false);
+    expect(aiRun).not.toHaveBeenCalled();
+    expect(budget.subrequests).toBe(0);
+  });
+
+  it('forwards request budget into Workers AI text and Whisper neuron checks', async () => {
+    const aiRun = vi.fn().mockResolvedValue({
+      response: JSON.stringify({
+        artist: 'Dave Lee',
+        title: 'Broken Beat',
+        format: 'Vinyl',
+        press_year: 2022,
+        label: 'Z Records',
+        catalog_no: 'ZR123',
+        barcode_ean: null,
+        discogs_release_id: null,
+        confidence: 0.86,
+      }),
+    });
+    const env: Env = {
+      VINYLX_CACHE: new MockKv(),
+      AI_GATEWAY_ID: 'vinylx',
+      GH_OWNER: 'test',
+      GH_REPO: 'vinylx-ai',
+      DISPLAY_CURRENCY_DEFAULT: 'ZAR',
+      ENABLE_VOICE_SEARCH: 'true',
+      AI: { run: aiRun },
+    };
+
+    // Exhaust soft subrequest budget (45) so canSpendNeurons refuses immediately via budget
+    const exhaustedBudget = createRequestBudget();
+    exhaustedBudget.subrequests = 45;
+    exhaustedBudget.degraded = true;
+
+    const textRes = await resolveFingerprintWithAi(
+      env,
+      { kind: 'text', text: 'West London broken beat 2xLP on Z Records' },
+      exhaustedBudget,
+    );
+    expect(textRes.aiUsed).toBe(false);
+    expect(aiRun).not.toHaveBeenCalled();
+
+    const whisperRes = await transcribeVoiceWithWhisper(env, 'dGVzdA==', exhaustedBudget);
+    expect(whisperRes).toBeNull();
+    expect(aiRun).not.toHaveBeenCalled();
+
+    // Fresh budget allows the Whisper call and increments subrequests
+    const freshBudget = createRequestBudget();
+    aiRun.mockResolvedValueOnce({ text: 'Kind of Blue vinyl' });
+    const okWhisper = await transcribeVoiceWithWhisper(env, 'dGVzdA==', freshBudget);
+    expect(okWhisper).toBe('Kind of Blue vinyl');
+    expect(freshBudget.subrequests).toBeGreaterThan(0);
   });
 });
