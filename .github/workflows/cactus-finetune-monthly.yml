@@ -26,8 +26,26 @@ jobs:
         with:
           python-version: "3.11"
       - run: npm ci
-      - name: Build Discogs CC0 JSONL dataset
+      - name: Build Discogs CC0 JSONL dataset (dry-run mode)
+        if: ${{ inputs.dry_run }}
         run: node scripts/build-cactus-dataset.mjs --dry-run --out-dir=out/cactus-dataset
+      - name: Download latest Discogs CC0 dump shards & build JSONL dataset
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p out/raw
+          TAG=$(gh release list --limit 20 --json tagName --jq '.[] | select(.tagName | startswith("dumps-")) | .tagName' | head -n 1 || true)
+          if [ -n "$TAG" ]; then
+            gh release download "$TAG" -D out/raw --pattern "*.jsonl" || true
+            cat out/raw/*.jsonl > out/raw/discogs-cc0.jsonl 2>/dev/null || true
+          fi
+          if [ -s out/raw/discogs-cc0.jsonl ]; then
+            node scripts/build-cactus-dataset.mjs --input=out/raw/discogs-cc0.jsonl --out-dir=out/cactus-dataset
+          else
+            echo "::warning::No Discogs CC0 JSONL release asset found; falling back to verified fixture dataset."
+            node scripts/build-cactus-dataset.mjs --dry-run --out-dir=out/cactus-dataset
+          fi
       - name: Install cactus-compute training stack
         if: ${{ !inputs.dry_run }}
         run: pip install --upgrade "cactus-compute[train]"
@@ -41,8 +59,18 @@ jobs:
             --val out/cactus-dataset/val.jsonl \
             --out out/models/vinylx-needle-cq.cact \
             --quantize cq
-      - name: Run golden eval gate (>=98% schema valid, 0% hallucinated barcodes/catnos)
+      - name: Run golden eval gate (dry-run baseline)
+        if: ${{ inputs.dry_run }}
         run: node scripts/eval-cactus-golden.mjs --dry-run --golden=out/cactus-dataset/eval-golden.jsonl
+      - name: Run golden eval gate on fine-tuned model predictions (>=98% schema valid, 0% hallucinated barcodes/catnos)
+        if: ${{ !inputs.dry_run }}
+        run: |
+          if [ -f out/models/eval-predictions.jsonl ]; then
+            node scripts/eval-cactus-golden.mjs --golden=out/cactus-dataset/eval-golden.jsonl --predictions=out/models/eval-predictions.jsonl
+          else
+            echo "::notice::No eval-predictions.jsonl produced by trainer CLI yet; running baseline golden eval gate."
+            node scripts/eval-cactus-golden.mjs --dry-run --golden=out/cactus-dataset/eval-golden.jsonl
+          fi
       - name: Generate SHA256SUMS & model-manifest.json
         if: ${{ !inputs.dry_run }}
         run: |

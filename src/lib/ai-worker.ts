@@ -15,6 +15,7 @@ export interface OfflineModelStatus {
   cachedSlots: ModelSlotName[];
   totalCachedBytes: number;
   manifestAvailable: boolean;
+  voiceReady: boolean;
   ready: boolean;
 }
 
@@ -45,6 +46,7 @@ export async function getOfflineModelStatus(): Promise<OfflineModelStatus> {
       cachedSlots: [],
       totalCachedBytes: 0,
       manifestAvailable: false,
+      voiceReady: false,
       ready: false,
     };
   }
@@ -67,6 +69,7 @@ export async function getOfflineModelStatus(): Promise<OfflineModelStatus> {
     cachedSlots,
     totalCachedBytes,
     manifestAvailable: cachedSlots.length > 0,
+    voiceReady: cachedSlots.includes('whistle'),
     ready: cachedSlots.length === MODEL_ORDER.length,
   };
 }

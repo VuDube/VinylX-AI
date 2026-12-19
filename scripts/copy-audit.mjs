@@ -24,6 +24,14 @@ const forbiddenTerms = [
   'Actions',
   'Worker',
   'neuron',
+  'Cactus',
+  'Needle',
+  'Whistle',
+  'Mirage',
+  'Wasm',
+  'WebAssembly',
+  'LoRA',
+  'CQ',
 ];
 
 const pattern = new RegExp(`\\b(${forbiddenTerms.join('|')})\\b`, 'gi');

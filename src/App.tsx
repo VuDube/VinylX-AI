@@ -38,6 +38,20 @@ export default function App() {
   const [photoBlob, setPhotoBlob] = useState<Blob | null>(null);
   const [searching, setSearching] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [offlineVoiceReady, setOfflineVoiceReady] = useState(false);
+  const offlineHelperEnabled = useAppStore((s) => s.offlineHelperEnabled);
+
+  useEffect(() => {
+    if (!offlineHelperEnabled) return;
+    let active = true;
+    void import('./lib/ai-worker').then(async (mod) => {
+      const status = await mod.getOfflineModelStatus();
+      if (active) setOfflineVoiceReady(status.voiceReady);
+    });
+    return () => {
+      active = false;
+    };
+  }, [offlineHelperEnabled]);
 
   useEffect(() => {
     fetchLatestFx()
@@ -107,11 +121,19 @@ export default function App() {
     setPhotoBlob(null);
     setSearching(true);
     try {
+      let resolvedHint = ocrHint;
+      if (!resolvedHint && useAppStore.getState().offlineHelperEnabled) {
+        const { runOnDeviceHelper } = await import('./lib/ai-worker');
+        const localVision = await runOnDeviceHelper('vision', dataUrl);
+        if (localVision.ok && localVision.text) {
+          resolvedHint = localVision.text;
+        }
+      }
       const token = await resolveTurnstileToken('identify');
       const idRes = await identifyRecord({
         kind: 'photo',
         image_b64: dataUrl,
-        ...(ocrHint ? { text: ocrHint } : {}),
+        ...(resolvedHint ? { text: resolvedHint } : {}),
         turnstile_token: token,
       });
       const nextUrl = new URLSearchParams();
@@ -131,7 +153,7 @@ export default function App() {
     openGrades: () => setGradesOpen(true),
     runSearch,
     runVoiceSearch,
-    voiceEnabled,
+    voiceEnabled: voiceEnabled || (offlineHelperEnabled && offlineVoiceReady),
     searching,
   };
 
