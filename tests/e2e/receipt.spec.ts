@@ -31,7 +31,7 @@ test.describe('ReceiptSheet, tax setting parity, empty search validation, and SA
     await usCard.getByRole('button', { name: 'View Breakdown' }).click();
 
     const dialog = page.getByRole('dialog');
-    await expect(dialog.getByRole('heading', { name: 'Landed Cost Breakdown' })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Listing Details' })).toBeVisible();
     await expect(
       dialog.getByText(/All import tax and shipping figures are estimates/),
     ).toBeVisible();

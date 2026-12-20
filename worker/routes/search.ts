@@ -10,6 +10,7 @@ import { convertToZar, getLatestFx } from '../connectors/fx';
 import { fanOutLiveStores } from '../connectors/stores';
 import type { Env } from '../env';
 import { auditListingWithAi } from '../lib/ai';
+import { classifyQueryIntent } from '../lib/ai-schemas';
 import { cacheGetJson, cachePutJson } from '../lib/cache';
 import { searchShardsForFingerprint } from '../lib/manifest';
 import { canContinueOptional, consumeSubrequest, type RequestBudget } from '../lib/quota';
@@ -86,24 +87,38 @@ export async function applySpotRefreshToListings(
 }
 
 function buildFallbackFingerprint(query: string): FingerprintData {
+  const intent = classifyQueryIntent(query);
   const parts = query.split(/\s+[-–—]\s+/);
+  const bySplit = query.split(/\s+by\s+/i);
   const cleanedTitle = query
     .replace(/\b(2xlp|3xlp|lp|vinyl|180g|180\s*g)\b/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
+
+  let artist = 'Unknown Artist';
+  let title = cleanedTitle || query;
+  if (parts.length >= 2 && parts[0] && parts[1]) {
+    artist = parts[0].trim();
+    title = parts.slice(1).join(' - ').trim() || query;
+  } else if (bySplit.length === 2 && bySplit[0] && bySplit[1]) {
+    title = bySplit[0].trim() || query;
+    artist = bySplit[1].trim();
+  } else if (intent === 'artist_only') {
+    artist = query.trim();
+    title = query.trim();
+  }
+
   return {
-    artist: parts.length >= 2 ? parts[0]?.trim() || 'Unknown Artist' : 'Unknown Artist',
-    title:
-      parts.length >= 2
-        ? parts.slice(1).join(' - ').trim() || query
-        : cleanedTitle || query,
+    artist,
+    title,
     format: 'Vinyl',
     press_year: null,
     label: null,
     catalog_no: null,
     barcode_ean: /^\d{8}$|^\d{12,14}$/.test(query.trim()) ? query.trim() : null,
     discogs_release_id: null,
-    confidence: 0.6,
+    confidence: intent === 'artist_only' ? 0.7 : 0.6,
+    query_intent: intent,
   };
 }
 
@@ -155,7 +170,10 @@ export async function search(c: Context<{ Bindings: Env; Variables: { budget: Re
       fanOutLiveStores(fp!, fx, c.env, budget),
       searchEbayBrowse(fp!, fx, c.env, budget),
       searchDiscogsRelease(
-        `${fp!.artist !== 'Unknown Artist' ? fp!.artist : ''} ${fp!.title}`.trim(),
+        (fp!.artist !== 'Unknown Artist' && fp!.artist.toLowerCase() !== fp!.title.toLowerCase()
+          ? `${fp!.artist} ${fp!.title}`
+          : fp!.title
+        ).trim(),
         c.env,
         budget,
       ),

@@ -2,12 +2,20 @@ import type { Context } from 'hono';
 import { DEMO_FIXTURE_EAN, isValidBarcode } from '../../shared/ean';
 import { IdentifyRequest } from '../../shared/schemas';
 import type { FingerprintData } from '../../shared/types';
-import { buildImageProxyUrl, resolveCoverArtUrl } from '../connectors/coverart';
+import {
+  buildImageProxyUrl,
+  resolveCoverArtGallery,
+  resolveCoverArtUrl,
+} from '../connectors/coverart';
 import { searchDiscogsRelease } from '../connectors/discogs';
 import { fetchItunesPreview } from '../connectors/itunes';
-import { lookupMusicBrainzByBarcode, searchMusicBrainzRelease } from '../connectors/musicbrainz';
+import {
+  lookupMusicBrainzByBarcode,
+  searchMusicBrainzCandidates,
+} from '../connectors/musicbrainz';
 import type { Env } from '../env';
 import { resolveFingerprintWithAi, transcribeVoiceWithWhisper } from '../lib/ai';
+import { classifyQueryIntent } from '../lib/ai-schemas';
 import { consumeSubrequest, sharedGovernor, type RequestBudget } from '../lib/quota';
 import { verifyTurnstile } from '../lib/turnstile';
 
@@ -53,7 +61,7 @@ export async function identify(
     if (!isValidBarcode(req.barcode)) {
       return c.json({ error: 'That barcode checksum did not match a valid EAN or UPC.' }, 400);
     }
-    const fpKey = `fp:ean:${req.barcode}`;
+    const fpKey = `fp:v2:ean:${req.barcode}`;
     if (!consumeSubrequest(budget)) {
       return c.json({ error: 'Busy right now — try again in a few seconds.' }, 503);
     }
@@ -80,6 +88,7 @@ export async function identify(
         barcode_ean: req.barcode,
         discogs_release_id: null,
         confidence: 0,
+        query_intent: 'barcode',
         mbid: null,
       };
       await sharedGovernor.putKv(c.env.VINYLX_CACHE, fpKey, JSON.stringify(noMatchFp), {
@@ -96,13 +105,27 @@ export async function identify(
       });
     }
 
-    const fp = mb.match;
-    const cover = await resolveCoverArtUrl(fp.mbid, budget);
-    const itunes = await fetchItunesPreview(
-      { term: `${fp.artist} ${fp.title}`, barcode: req.barcode },
-      budget,
-    );
-    fp.cover_url = cover ?? (itunes?.artworkUrl ? buildImageProxyUrl(itunes.artworkUrl) : null);
+    const fp: FingerprintData = {
+      ...mb.match,
+      query_intent: 'barcode',
+      ...(mb.candidates.length > 1 ? { candidates: mb.candidates } : {}),
+    };
+    const [gallery, cover, itunes] = await Promise.all([
+      resolveCoverArtGallery(fp.mbid, budget),
+      resolveCoverArtUrl(fp.mbid, budget),
+      fetchItunesPreview(
+        {
+          term: `${fp.artist} ${fp.title}`,
+          barcode: req.barcode,
+          expectedArtist: fp.artist,
+          expectedTitle: fp.title,
+        },
+        budget,
+      ),
+    ]);
+    if (gallery.length > 0) fp.gallery = gallery;
+    fp.cover_url =
+      gallery[0]?.url ?? cover ?? (itunes?.artworkUrl ? buildImageProxyUrl(itunes.artworkUrl) : null);
     fp.preview_url = itunes?.previewUrl ?? null;
     fp.track_name = itunes?.trackName ?? null;
     fp.tracks = itunes?.tracks ?? [];
@@ -129,8 +152,9 @@ export async function identify(
     resolvedText = transcript;
   }
 
+  const intent = classifyQueryIntent(resolvedText);
   const cacheSeed = req.kind === 'photo' ? (req.image_b64?.slice(0, 512) ?? '') : resolvedText;
-  const hash = await hashKey(`${req.kind}:${cacheSeed}`);
+  const hash = await hashKey(`v2:${req.kind}:${intent}:${cacheSeed}`);
   const fpKey = `fp:${hash}`;
 
   if (req.kind !== 'photo') {
@@ -142,10 +166,46 @@ export async function identify(
           fingerprintKey: fpKey,
           fingerprint: cached,
           cached: true,
-          matchCount: 1,
+          matchCount: cached.candidates?.length ?? 1,
         });
       }
     }
+  }
+
+  // Artist-only browse skips speculative LLM album guessing & avoids mismatched single-album artwork
+  if (req.kind !== 'photo' && intent === 'artist_only' && resolvedText) {
+    const mbArtist = await searchMusicBrainzCandidates(
+      { artist: resolvedText, title: resolvedText, intent: 'artist_only' },
+      c.env,
+      budget,
+    );
+    const artistFp: FingerprintData = {
+      artist: mbArtist.candidates[0]?.artist ?? resolvedText,
+      title: resolvedText,
+      format: 'Vinyl',
+      press_year: null,
+      label: null,
+      catalog_no: null,
+      barcode_ean: null,
+      discogs_release_id: null,
+      confidence: 0.7,
+      query_intent: 'artist_only',
+      candidates: mbArtist.candidates,
+      cover_url: null,
+      preview_url: null,
+      tracks: [],
+    };
+    await sharedGovernor.putKv(c.env.VINYLX_CACHE, fpKey, JSON.stringify(artistFp), {
+      expirationTtl: 86400,
+      budget,
+    });
+    return c.json({
+      ok: true,
+      fingerprintKey: fpKey,
+      fingerprint: artistFp,
+      aiUsed: false,
+      matchCount: mbArtist.candidates.length,
+    });
   }
 
   const aiRes = await resolveFingerprintWithAi(
@@ -158,12 +218,13 @@ export async function identify(
     budget,
   );
 
-  const fp: FingerprintData = { ...aiRes.fingerprint };
-  const mbMatch = await searchMusicBrainzRelease(
-    { artist: fp.artist, title: fp.title, catalog_no: fp.catalog_no },
+  const fp: FingerprintData = { ...aiRes.fingerprint, query_intent: intent };
+  const mbRes = await searchMusicBrainzCandidates(
+    { artist: fp.artist, title: fp.title, catalog_no: fp.catalog_no, intent },
     c.env,
     budget,
   );
+  const mbMatch = mbRes.match;
   if (mbMatch) {
     if (fp.artist === 'Unknown Artist' && mbMatch.artist !== 'Unknown Artist') {
       fp.artist = mbMatch.artist;
@@ -174,21 +235,30 @@ export async function identify(
     if (!fp.barcode_ean && mbMatch.barcode_ean) fp.barcode_ean = mbMatch.barcode_ean;
     fp.mbid = mbMatch.mbid ?? null;
     fp.confidence = Math.max(fp.confidence, mbMatch.confidence);
+    if (mbMatch.track_name && !fp.track_name) fp.track_name = mbMatch.track_name;
+  }
+  if (mbRes.candidates.length > 1) {
+    fp.candidates = mbRes.candidates;
   }
 
-  const cover = await resolveCoverArtUrl(fp.mbid, budget);
-  const itunes = await fetchItunesPreview(
-    {
-      term: `${fp.artist !== 'Unknown Artist' ? fp.artist : ''} ${fp.title}`.trim(),
-      barcode: fp.barcode_ean,
-    },
-    budget,
-  );
-  const discogs = await searchDiscogsRelease(
-    `${fp.artist !== 'Unknown Artist' ? fp.artist : ''} ${fp.title} ${fp.catalog_no ?? ''}`.trim(),
-    c.env,
-    budget,
-  );
+  const [gallery, cover, itunes, discogs] = await Promise.all([
+    resolveCoverArtGallery(fp.mbid, budget),
+    resolveCoverArtUrl(fp.mbid, budget),
+    fetchItunesPreview(
+      {
+        term: `${fp.artist !== 'Unknown Artist' ? fp.artist : ''} ${fp.title}`.trim(),
+        barcode: fp.barcode_ean,
+        expectedArtist: fp.artist !== 'Unknown Artist' ? fp.artist : null,
+        expectedTitle: fp.title,
+      },
+      budget,
+    ),
+    searchDiscogsRelease(
+      `${fp.artist !== 'Unknown Artist' ? fp.artist : ''} ${fp.title} ${fp.catalog_no ?? ''}`.trim(),
+      c.env,
+      budget,
+    ),
+  ]);
 
   if (discogs) {
     fp.discogs_release_id = discogs.id;
@@ -204,14 +274,18 @@ export async function identify(
     }
   }
 
+  if (gallery.length > 0) {
+    fp.gallery = gallery;
+  }
   fp.cover_url =
+    gallery[0]?.url ??
     cover ??
     (itunes?.artworkUrl ? buildImageProxyUrl(itunes.artworkUrl) : null) ??
     (discogs?.thumb && discogs.thumb.startsWith('https://i.discogs.com/')
       ? buildImageProxyUrl(discogs.thumb)
       : null);
   fp.preview_url = itunes?.previewUrl ?? null;
-  fp.track_name = itunes?.trackName ?? null;
+  fp.track_name = fp.track_name ?? itunes?.trackName ?? null;
   if (!fp.tracks || fp.tracks.length === 0) {
     fp.tracks = itunes?.tracks ?? [];
   }
@@ -226,7 +300,7 @@ export async function identify(
     fingerprintKey: fpKey,
     fingerprint: fp,
     aiUsed: aiRes.aiUsed,
-    matchCount: 1,
+    matchCount: mbRes.candidates.length || 1,
     ...(req.kind === 'voice' ? { transcript: resolvedText } : {}),
   });
 }

@@ -179,8 +179,22 @@ async function main() {
   const catnoFiles = writeBoundedShards(catnoBuckets, outDir, 'catno-map');
   const popularPath = path.join(outDir, 'popular.json');
   fs.writeFileSync(popularPath, JSON.stringify(popular), 'utf8');
+
+  // Dual artifact: write newline-delimited Vinyl-only catalog dump for Parquet analytics & fine-tuning
+  const jsonlPath = path.join(outDir, 'vinyl-releases.jsonl');
+  const jsonlStream = fs.createWriteStream(jsonlPath, 'utf8');
+  for (const list of buckets.values()) {
+    for (const rec of list) {
+      jsonlStream.write(`${JSON.stringify(rec)}\n`);
+    }
+  }
+  await new Promise((resolve, reject) => {
+    jsonlStream.end(resolve);
+    jsonlStream.on('error', reject);
+  });
+
   console.log(
-    `Indexed ${count} vinyl releases across ${releaseFiles.length} release shards, ${barcodeFiles.length} barcode-map shards, ${catnoFiles.length} catno-map shards + popular.json`,
+    `Indexed ${count} vinyl releases across ${releaseFiles.length} release shards, ${barcodeFiles.length} barcode-map shards, ${catnoFiles.length} catno-map shards + popular.json + vinyl-releases.jsonl`,
   );
 }
 

@@ -131,6 +131,14 @@ function pushGhDataOrphan(files, extraManifest = null) {
   fs.rmSync(workDir, { recursive: true, force: true });
 }
 
+export function splitReleaseArtifacts(files = []) {
+  const names = files.map((f) => path.basename(f));
+  const popular = names.includes('popular.json') ? 'popular.json' : null;
+  const analytics = names.filter((b) => b.endsWith('.parquet'));
+  const shards = names.filter((b) => b !== 'popular.json' && !b.endsWith('.parquet'));
+  return { shards, analytics, popular };
+}
+
 async function main() {
   const lane = parseFlag('lane');
   const pathsArg = parseFlag('paths');
@@ -146,11 +154,13 @@ async function main() {
   if (lane === 'release') {
     const originUrl = getOriginUrl();
     const tag = computeNextReleaseTag(listExistingTags(originUrl));
+    const { shards, analytics, popular } = splitReleaseArtifacts(files);
     const manifest = {
       tag,
       generated_at: new Date().toISOString(),
-      shards: files.map((f) => path.basename(f)).filter((b) => b !== 'popular.json'),
-      popular: files.some((f) => path.basename(f) === 'popular.json') ? 'popular.json' : null,
+      shards,
+      analytics,
+      popular,
     };
     const repoArg = process.env.GITHUB_REPOSITORY ? ['--repo', process.env.GITHUB_REPOSITORY] : [];
     if (process.env.GITHUB_ACTIONS === 'true' && process.env.GH_TOKEN && files.length > 0) {

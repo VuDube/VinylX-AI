@@ -6,6 +6,35 @@ export type ShippingChannel = 'direct' | 'forwarder' | 'local' | 'unknown' | 'bl
 
 export type TaxRegime = 'standard' | 'de_minimis' | 'local';
 
+export type QueryIntent =
+  | 'barcode'
+  | 'catno'
+  | 'artist_title'
+  | 'artist_only'
+  | 'song_only'
+  | 'descriptive';
+
+export interface ReleaseCandidate {
+  id: string;
+  artist: string;
+  title: string;
+  press_year: number | null;
+  label: string | null;
+  catalog_no: string | null;
+  country?: string | null;
+  barcode_ean: string | null;
+  mbid?: string | null;
+  format?: string;
+  cover_url?: string | null;
+  kind: 'album' | 'pressing' | 'recording';
+}
+
+export interface ArtworkGalleryItem {
+  url: string;
+  label: string;
+  types: string[];
+}
+
 export interface FingerprintData {
   artist: string;
   title: string;
@@ -16,6 +45,9 @@ export interface FingerprintData {
   barcode_ean: string | null;
   discogs_release_id: number | null;
   confidence: number;
+  query_intent?: QueryIntent;
+  candidates?: ReleaseCandidate[];
+  gallery?: ArtworkGalleryItem[];
   mbid?: string | null;
   cover_url?: string | null;
   preview_url?: string | null;

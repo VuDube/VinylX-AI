@@ -191,6 +191,10 @@ export default function App() {
               setScannerOpen(false);
               void runSearch({ kind: 'barcode', value: ean });
             }}
+            onDetectedQuery={(q) => {
+              setScannerOpen(false);
+              void runSearch({ kind: 'text', value: q });
+            }}
             onCapturedSleeve={(blob) => {
               setScannerOpen(false);
               setPhotoBlob(blob);

@@ -23,7 +23,7 @@ test.describe('Search, landed breakdown, forwarders, filters, crate save, and re
     // Open Landed Cost Breakdown on US direct listing (Turntable Lab)
     const usCard = page.locator('article', { hasText: 'Turntable Lab' });
     await usCard.getByRole('button', { name: 'View Breakdown' }).click();
-    await expect(page.getByRole('heading', { name: 'Landed Cost Breakdown' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Listing Details' })).toBeVisible();
     await expect(
       page.getByRole('dialog').getByText(/All import tax and shipping figures are estimates/),
     ).toBeVisible();
@@ -41,11 +41,13 @@ test.describe('Search, landed breakdown, forwarders, filters, crate save, and re
     await page.getByRole('button', { name: /Show 1 hidden CD/ }).click();
     await expect(page.getByText(/Remastered CD/)).toBeVisible();
 
-    // Filter Mint Only -> only Juno Records (M) matches
+    // Filter Mint Only via desktop Filters popover -> only Juno Records (M) matches
+    await page.getByRole('button', { name: /^Filters/ }).click();
     await page.getByLabel('Filter by condition').selectOption('M');
     await expect(page.locator('article')).toHaveCount(1);
     await expect(page.locator('article').first()).toContainText('Juno Records');
     await page.getByLabel('Filter by condition').selectOption('ANY');
+    await page.keyboard.press('Escape');
 
     // Save to crate -> persists in Dexie across navigation & reload
     await page.getByRole('button', { name: 'Save', exact: true }).click();

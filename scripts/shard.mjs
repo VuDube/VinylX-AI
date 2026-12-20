@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const MAX_SHARD_BYTES = 20 * 1024 * 1024; // jsDelivr 20 MB per-file hard cap
+export const MAX_SHARD_BYTES = 15 * 1024 * 1024; // <15 MB shard target (5 MB headroom below jsDelivr 20 MB cap)
 
 export function bucketKey(artist, title) {
   const norm = `${artist ?? ''}|${title ?? ''}`.toLowerCase().replace(/[^a-z0-9|]+/g, '');

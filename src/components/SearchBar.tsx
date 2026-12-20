@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, ImagePlus, Loader2, Mic, Search, Square, X } from 'lucide-react';
+import { Camera, Disc3, ImagePlus, Loader2, Mic, Search, Square, X } from 'lucide-react';
 import { COPY } from '../copy';
+import { db, type OfflineCatalogEntry } from '../lib/db';
+import { queryOfflineSearchIndex, seedOfflineSearchIndex } from '../lib/search-client';
 
 interface SearchBarProps {
   initialValue?: string;
@@ -27,8 +29,15 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   const [prevInitialValue, setPrevInitialValue] = useState(initialValue);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
+  const [suggestions, setSuggestions] = useState<Array<OfflineCatalogEntry & { source: 'local' | 'popular' }>>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const seededCountRef = useRef(0);
+  const seedingRef = useRef(false);
+  const localIdsRef = useRef<Set<string>>(new Set());
   const inputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const stopTimerRef = useRef<number | null>(null);
 
@@ -36,6 +45,102 @@ export const SearchBar: React.FC<SearchBarProps> = ({
     setPrevInitialValue(initialValue);
     setValue(initialValue);
   }
+
+  // Lazy-seed MiniSearch worker from local Dexie crate + cached popular catalog on focus/input
+  const ensureIndexSeeded = () => {
+    if (seedingRef.current) return;
+    seedingRef.current = true;
+    Promise.all([
+      db.savedCrates.toArray().catch(() => []),
+      db.recentChecks.limit(20).toArray().catch(() => []),
+      db.popularCatalog.toArray().catch(() => []),
+    ])
+      .then(([saved, recents, popular]) => {
+        const totalSourceCount = saved.length + recents.length + popular.length;
+        if (totalSourceCount === 0 || totalSourceCount === seededCountRef.current) return;
+        const localIds = new Set<string>();
+        const merged: OfflineCatalogEntry[] = [];
+        const seen = new Set<string>();
+
+        for (const s of saved) {
+          if (seen.has(s.id)) continue;
+          seen.add(s.id);
+          localIds.add(s.id);
+          merged.push({
+            id: s.id,
+            artist: s.artist,
+            title: s.title,
+            label: s.label ?? '',
+            catalog_no: s.catalog_no ?? '',
+            year: s.press_year ?? 0,
+            format: 'Vinyl',
+            estZar: s.lowestSeenZar ?? 0,
+          });
+        }
+        for (const r of recents) {
+          if (seen.has(r.id)) continue;
+          seen.add(r.id);
+          localIds.add(r.id);
+          merged.push({
+            id: r.id,
+            artist: r.artist,
+            title: r.title,
+            label: r.fingerprint?.label ?? '',
+            catalog_no: r.fingerprint?.catalog_no ?? '',
+            year: r.fingerprint?.press_year ?? 0,
+            format: 'Vinyl',
+            estZar: r.lowestZar ?? 0,
+          });
+        }
+        for (const p of popular) {
+          if (seen.has(p.id)) continue;
+          seen.add(p.id);
+          merged.push(p);
+        }
+        localIdsRef.current = localIds;
+        seededCountRef.current = totalSourceCount;
+        if (merged.length > 0) seedOfflineSearchIndex(merged);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        seedingRef.current = false;
+      });
+  };
+
+  // Query MiniSearch worker instantaneously with zero network wait
+  useEffect(() => {
+    const q = value.trim();
+    if (!showSuggestions || q.length < 2) return;
+    let cancelled = false;
+    queryOfflineSearchIndex(q)
+      .then((rows) => {
+        if (cancelled) return;
+        const mapped = rows.slice(0, 6).map((row) => ({
+          ...row,
+          source: localIdsRef.current.has(row.id) ? ('local' as const) : ('popular' as const),
+        }));
+        setSuggestions(mapped);
+        setActiveIndex(-1);
+      })
+      .catch(() => {
+        if (!cancelled) setSuggestions([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [value, showSuggestions]);
+
+  // Close suggestions dropdown on outside click
+  useEffect(() => {
+    if (!showSuggestions) return;
+    const onPointer = (e: MouseEvent) => {
+      if (formRef.current && !formRef.current.contains(e.target as Node)) {
+        setShowSuggestions(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointer);
+    return () => document.removeEventListener('mousedown', onPointer);
+  }, [showSuggestions]);
 
   // Focus search input when user presses '/' outside form fields
   useEffect(() => {
@@ -111,9 +216,23 @@ export const SearchBar: React.FC<SearchBarProps> = ({
 
   const inputId = compact ? 'refine-vinyl-search' : 'universal-vinyl-search';
   const errorId = compact ? 'refine-vinyl-search-error' : 'vinyl-search-error';
+  const listboxId = compact ? 'refine-search-suggestions' : 'universal-search-suggestions';
+  const visibleSuggestions = showSuggestions && value.trim().length >= 2 && suggestions.length > 0;
+
+  const pickSuggestion = (entry: OfflineCatalogEntry) => {
+    const queryText =
+      entry.artist && entry.artist !== 'Unknown Artist' && entry.artist !== 'Various Artists'
+        ? `${entry.artist} - ${entry.title}`
+        : entry.title;
+    setValue(queryText);
+    setShowSuggestions(false);
+    setSuggestions([]);
+    setValidationError(null);
+    onSubmitText(queryText);
+  };
 
   return (
-    <form onSubmit={handleSubmit} className="w-full" role="search" noValidate>
+    <form ref={formRef} onSubmit={handleSubmit} className="relative w-full" role="search" noValidate>
       <div
         className={`w-full rounded-lg border bg-card p-1.5 transition-colors focus-within:border-primary ${
           validationError ? 'border-destructive focus-within:border-destructive' : 'border-input'
@@ -135,6 +254,10 @@ export const SearchBar: React.FC<SearchBarProps> = ({
             ref={inputRef}
             id={inputId}
             type="search"
+            role="combobox"
+            aria-expanded={visibleSuggestions}
+            aria-controls={visibleSuggestions ? listboxId : undefined}
+            aria-autocomplete="list"
             enterKeyHint="search"
             autoComplete="off"
             autoCorrect="off"
@@ -143,8 +266,34 @@ export const SearchBar: React.FC<SearchBarProps> = ({
             disabled={loading}
             aria-invalid={Boolean(validationError)}
             aria-describedby={validationError ? errorId : undefined}
+            onFocus={() => {
+              ensureIndexSeeded();
+              setShowSuggestions(true);
+            }}
+            onKeyDown={(e) => {
+              if (!visibleSuggestions) return;
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setActiveIndex((prev) => (prev + 1) % suggestions.length);
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setActiveIndex((prev) => {
+                  if (prev < 1) return suggestions.length - 1;
+                  return prev - 1;
+                });
+              } else if (e.key === 'Escape') {
+                setShowSuggestions(false);
+              } else if (e.key === 'Enter' && activeIndex >= 0 && suggestions[activeIndex]) {
+                e.preventDefault();
+                pickSuggestion(suggestions[activeIndex]!);
+              }
+            }}
             onChange={(e) => {
-              setValue(e.target.value);
+              const next = e.target.value;
+              setValue(next);
+              ensureIndexSeeded();
+              setShowSuggestions(true);
+              if (next.trim().length < 2) setSuggestions([]);
               if (validationError) setValidationError(null);
             }}
             placeholder={
@@ -161,6 +310,8 @@ export const SearchBar: React.FC<SearchBarProps> = ({
               type="button"
               onClick={() => {
                 setValue('');
+                setSuggestions([]);
+                setShowSuggestions(false);
                 setValidationError(null);
                 inputRef.current?.focus();
               }}
@@ -252,6 +403,43 @@ export const SearchBar: React.FC<SearchBarProps> = ({
           </button>
         </div>
       </div>
+
+      {visibleSuggestions && (
+        <ul
+          id={listboxId}
+          role="listbox"
+          aria-label={COPY.results.typeaheadHeading}
+          className="absolute left-0 right-0 top-[calc(100%+4px)] z-[var(--z-modal)] max-h-80 overflow-y-auto rounded-lg border border-border bg-card p-1 shadow-2xl"
+        >
+          {suggestions.map((entry, idx) => (
+            <li key={entry.id} role="option" aria-selected={idx === activeIndex}>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pickSuggestion(entry)}
+                className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
+                  idx === activeIndex ? 'bg-accent text-accent-foreground' : 'text-foreground hover:bg-secondary'
+                }`}
+              >
+                <Disc3 className="h-4 w-4 shrink-0 text-primary/70" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold">{entry.title}</p>
+                  <p className="truncate text-muted-foreground">
+                    {[entry.artist, entry.catalog_no, entry.year > 0 ? entry.year : null]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                  {entry.source === 'local'
+                    ? COPY.results.typeaheadLocalBadge
+                    : COPY.results.typeaheadPopularBadge}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {validationError && (
         <p

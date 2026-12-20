@@ -211,9 +211,33 @@ export function parseQueryFallbackLocal(text: string): FingerprintData | null {
   const catMatch = cleaned.match(/\b([A-Z]{2,8}[-]?(?:LP|EP)?\d{2,5}[A-Z]?)\b/);
   const yearMatch = cleaned.match(/\b(19[5-9]\d|20[0-2]\d)\b/);
   const dashSplit = cleaned.split(/\s+[-–—]\s+/);
-  const artist = dashSplit.length >= 2 && dashSplit[0] ? dashSplit[0].trim() : 'Unknown Artist';
-  const title =
-    dashSplit.length >= 2 && dashSplit[1] ? dashSplit.slice(1).join(' - ').trim() : cleaned;
+  const bySplit = cleaned.split(/\s+by\s+/i);
+  const wordCount = cleaned.split(/\s+/).filter(Boolean).length;
+
+  let artist = 'Unknown Artist';
+  let title = cleaned;
+  let queryIntent: FingerprintData['query_intent'] = 'descriptive';
+
+  if (barcodeMatch) {
+    queryIntent = 'barcode';
+  } else if (catMatch) {
+    queryIntent = 'catno';
+  } else if (dashSplit.length >= 2 && dashSplit[0] && dashSplit[1]) {
+    artist = dashSplit[0].trim();
+    title = dashSplit.slice(1).join(' - ').trim();
+    queryIntent = 'artist_title';
+  } else if (bySplit.length === 2 && bySplit[0] && bySplit[1]) {
+    title = bySplit[0].trim();
+    artist = bySplit[1].trim();
+    queryIntent = 'artist_title';
+  } else if (
+    wordCount <= 3 &&
+    !/\b(lp|2xlp|vinyl|180g|pressing|edition|track|song|remaster)\b/i.test(cleaned)
+  ) {
+    artist = cleaned;
+    title = cleaned;
+    queryIntent = 'artist_only';
+  }
 
   return {
     artist,
@@ -224,7 +248,8 @@ export function parseQueryFallbackLocal(text: string): FingerprintData | null {
     catalog_no: catMatch?.[1] ?? null,
     barcode_ean: barcodeMatch?.[1] ?? null,
     discogs_release_id: null,
-    confidence: barcodeMatch ? 0.85 : catMatch ? 0.78 : dashSplit.length >= 2 ? 0.72 : 0.48,
+    confidence: barcodeMatch ? 0.85 : catMatch ? 0.78 : queryIntent === 'artist_title' ? 0.72 : 0.6,
+    query_intent: queryIntent,
   };
 }
 

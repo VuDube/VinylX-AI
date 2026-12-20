@@ -1,14 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Camera, Flashlight, ImagePlus, X } from 'lucide-react';
 import { DEMO_FIXTURE_EAN } from '../../shared/ean';
+import { routeQrPayload } from '../../shared/qr-router';
 import { COPY } from '../copy';
-import { decodeBarcodeFromBlob, decodeBarcodeFromVideoFrame } from '../lib/barcode';
+import {
+  createBarcodeVoter,
+  decodeBarcodeFromBlob,
+  decodeBarcodeFromVideoFrame,
+} from '../lib/barcode';
 import { useModalA11y } from '../lib/useModalA11y';
 
 interface ScannerOverlayProps {
   open: boolean;
   onClose: () => void;
   onDetectedBarcode: (ean: string) => void;
+  onDetectedQuery?: ((query: string) => void) | undefined;
   onCapturedSleeve: (file: Blob) => void;
 }
 
@@ -16,6 +22,7 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
   open,
   onClose,
   onDetectedBarcode,
+  onDetectedQuery,
   onCapturedSleeve,
 }) => {
   const [mode, setMode] = useState<'barcode' | 'cover'>('barcode');
@@ -60,14 +67,30 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
         setTorchSupported(Boolean(caps?.torch));
 
         if (mode === 'barcode') {
+          const voter = createBarcodeVoter(2);
           const tick = async () => {
             if (!active || !videoRef.current) return;
             if (videoRef.current.readyState >= 2) {
-              const hit = await decodeBarcodeFromVideoFrame(videoRef.current);
+              const rawHit = await decodeBarcodeFromVideoFrame(videoRef.current);
+              const hit = rawHit ? voter.push(rawHit) : null;
               if (hit && active) {
-                setStatusMessage(`${COPY.scanner.detectedPrefix} ${hit.rawValue}`);
-                onDetectedBarcode(hit.rawValue);
-                return;
+                if (hit.isQr) {
+                  const routed = routeQrPayload(hit.rawValue);
+                  if (routed?.kind === 'barcode') {
+                    setStatusMessage(`${COPY.scanner.detectedPrefix} ${routed.value}`);
+                    onDetectedBarcode(routed.value);
+                    return;
+                  }
+                  if (routed?.kind === 'text' && onDetectedQuery) {
+                    setStatusMessage(routed.value);
+                    onDetectedQuery(routed.value);
+                    return;
+                  }
+                } else {
+                  setStatusMessage(`${COPY.scanner.detectedPrefix} ${hit.rawValue}`);
+                  onDetectedBarcode(hit.rawValue);
+                  return;
+                }
               }
             }
             timer = window.setTimeout(tick, 450);
@@ -87,7 +110,7 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     };
-  }, [open, mode, onDetectedBarcode]);
+  }, [open, mode, onDetectedBarcode, onDetectedQuery]);
 
   if (!open) return null;
 
@@ -128,9 +151,23 @@ export const ScannerOverlay: React.FC<ScannerOverlayProps> = ({
       try {
         const hit = await decodeBarcodeFromBlob(file);
         if (hit) {
-          setStatusMessage(`${COPY.scanner.detectedPrefix} ${hit.rawValue}`);
-          onDetectedBarcode(hit.rawValue);
-          return;
+          if (hit.isQr) {
+            const routed = routeQrPayload(hit.rawValue);
+            if (routed?.kind === 'barcode') {
+              setStatusMessage(`${COPY.scanner.detectedPrefix} ${routed.value}`);
+              onDetectedBarcode(routed.value);
+              return;
+            }
+            if (routed?.kind === 'text' && onDetectedQuery) {
+              setStatusMessage(routed.value);
+              onDetectedQuery(routed.value);
+              return;
+            }
+          } else {
+            setStatusMessage(`${COPY.scanner.detectedPrefix} ${hit.rawValue}`);
+            onDetectedBarcode(hit.rawValue);
+            return;
+          }
         }
       } catch {
         // Fall through to sleeve crop modal if image cannot be decoded as barcode

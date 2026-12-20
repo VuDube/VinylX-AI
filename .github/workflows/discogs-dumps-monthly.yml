@@ -20,6 +20,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node scripts/discogs-dumps.mjs
-      - run: node scripts/publish.mjs --lane=release --paths=out/index/*.json
+      - run: node scripts/wikidata-enrich.mjs
+      - name: Convert Vinyl-only catalog dump to Parquet (DuckDB)
+        run: |
+          if [ -f out/index/vinyl-releases.jsonl ]; then
+            python3 -m pip install --quiet duckdb
+            python3 -c "import duckdb; con=duckdb.connect(); con.execute(\"COPY (SELECT * FROM read_json_auto('out/index/vinyl-releases.jsonl')) TO 'out/index/vinyl-releases.parquet' (FORMAT PARQUET, COMPRESSION ZSTD)\")"
+          fi
+      - run: node scripts/publish.mjs --lane=release --paths=out/index/*.json,out/index/*.parquet
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -52,6 +52,7 @@ interface VinylStoreState {
   showForwarders: boolean;
   offlinePreview: boolean;
   offlineHelperEnabled: boolean;
+  neuralOcrEnabled: boolean;
   fx: FxRatesData;
   activeFingerprint: FingerprintData | null;
   activeListings: ListingData[];
@@ -66,6 +67,7 @@ interface VinylStoreState {
   setShowForwarders: (v: boolean) => void;
   setOfflinePreview: (v: boolean) => void;
   setOfflineHelperEnabled: (v: boolean) => void;
+  setNeuralOcrEnabled: (v: boolean) => void;
   setFx: (fx: FxRatesData) => void;
   setActiveResults: (fp: FingerprintData | null, listings: ListingData[]) => void;
   setPreviewTrack: (track: PreviewTrackState | null) => void;
@@ -85,6 +87,7 @@ export const useAppStore = create<VinylStoreState>()(
       showForwarders: true,
       offlinePreview: false,
       offlineHelperEnabled: false,
+      neuralOcrEnabled: false,
       fx: {
         base: 'ZAR',
         date: '2026-12-17',
@@ -113,6 +116,7 @@ export const useAppStore = create<VinylStoreState>()(
       setShowForwarders: (showForwarders) => set({ showForwarders }),
       setOfflinePreview: (offlinePreview) => set({ offlinePreview }),
       setOfflineHelperEnabled: (offlineHelperEnabled) => set({ offlineHelperEnabled }),
+      setNeuralOcrEnabled: (neuralOcrEnabled) => set({ neuralOcrEnabled }),
       setFx: (fx) => set({ fx }),
       setActiveResults: (activeFingerprint, activeListings) =>
         set({ activeFingerprint, activeListings }),
@@ -136,6 +140,7 @@ export const useAppStore = create<VinylStoreState>()(
         showForwarders: state.showForwarders,
         offlinePreview: state.offlinePreview,
         offlineHelperEnabled: state.offlineHelperEnabled,
+        neuralOcrEnabled: state.neuralOcrEnabled,
         fx: state.fx,
       }),
     },

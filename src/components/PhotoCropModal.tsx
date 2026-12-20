@@ -3,6 +3,7 @@ import { RotateCcw, RotateCw, X } from 'lucide-react';
 import { COPY } from '../copy';
 import { resizeImageForUpload } from '../lib/image-resize';
 import { extractSleeveTextOcr } from '../lib/ocr';
+import { useAppStore } from '../lib/store';
 import { useModalA11y } from '../lib/useModalA11y';
 
 interface PhotoCropModalProps {
@@ -59,6 +60,7 @@ interface InnerProps {
 }
 
 const PhotoCropInner: React.FC<InnerProps> = ({ blob, previewUrl, onClose, onConfirm }) => {
+  const neuralOcrEnabled = useAppStore((s) => s.neuralOcrEnabled);
   const [processing, setProcessing] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
@@ -186,7 +188,7 @@ const PhotoCropInner: React.FC<InnerProps> = ({ blob, previewUrl, onClose, onCon
       const sourceBlob = await exportCroppedBlob();
       const resized = await resizeImageForUpload(sourceBlob);
       const ocrHint = await Promise.race([
-        extractSleeveTextOcr(resized).catch(() => ''),
+        extractSleeveTextOcr(resized, { neuralOcrEnabled }).catch(() => ''),
         new Promise<string>((resolve) => {
           timerId = setTimeout(() => resolve(''), 1200);
         }),

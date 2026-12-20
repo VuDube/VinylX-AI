@@ -1,9 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, RotateCcw } from 'lucide-react';
 import { useOutletContext, useSearchParams } from 'react-router';
 import { DEMO_FIXTURE_EAN } from '../../shared/ean';
 import { meetsGradeFloor } from '../../shared/grades';
-import type { FingerprintData, ListingData, SseEvent } from '../../shared/types';
+import type {
+  FingerprintData,
+  ListingData,
+  ReleaseCandidate,
+  SseEvent,
+} from '../../shared/types';
 import { AlertModal } from '../components/AlertModal';
 import { EmptyState } from '../components/EmptyState';
 import { ExcludedListingsAccordion } from '../components/ExcludedListingsAccordion';
@@ -12,6 +17,7 @@ import { FingerprintHeader } from '../components/FingerprintHeader';
 import { ForwarderModal } from '../components/ForwarderModal';
 import { ListingCard } from '../components/ListingCard';
 import { ReceiptSheet } from '../components/ReceiptSheet';
+import { ReleasePickerStrip } from '../components/ReleasePickerStrip';
 import { SearchBar } from '../components/SearchBar';
 import { FingerprintHeaderSkeleton, ListingSkeletonGrid } from '../components/Skeletons';
 import { COPY } from '../copy';
@@ -19,6 +25,8 @@ import { ApiError, identifyRecord, pollScanJob, streamSearchEvents } from '../li
 import { db } from '../lib/db';
 import { useAppStore, type ConditionFloor } from '../lib/store';
 import type { AppShellContext } from './Home';
+
+const LazyArtworkLightbox = lazy(() => import('../components/ArtworkLightbox'));
 
 const GRADE_SCORE: Record<string, number> = {
   M: 8,
@@ -85,6 +93,7 @@ export const Results: React.FC = () => {
   const [receiptListing, setReceiptListing] = useState<ListingData | null>(null);
   const [forwarderListing, setForwarderListing] = useState<ListingData | null>(null);
   const [alertOpen, setAlertOpen] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [savedCrateId, setSavedCrateId] = useState<string | null>(null);
 
   const prevFloorRef = useRef(conditionFloor);
@@ -440,9 +449,32 @@ export const Results: React.FC = () => {
   const isDemoBarcode =
     effective.fingerprint?.barcode_ean === DEMO_FIXTURE_EAN || barcodeParam === DEMO_FIXTURE_EAN;
 
+  const lightboxItems = useMemo(() => {
+    const fp = effective.fingerprint;
+    if (!fp) return [];
+    if (fp.gallery && fp.gallery.length > 0) return fp.gallery;
+    if (fp.cover_url) return [{ url: fp.cover_url, label: COPY.results.lightboxTitle, types: ['Front'] }];
+    return [];
+  }, [effective.fingerprint]);
+
+  const handleSelectCandidate = useCallback(
+    (cand: ReleaseCandidate) => {
+      if (cand.barcode_ean) {
+        runSearch({ kind: 'barcode', value: cand.barcode_ean });
+        return;
+      }
+      if (cand.catalog_no && cand.kind === 'pressing') {
+        runSearch({ kind: 'text', value: `${cand.artist} - ${cand.title} ${cand.catalog_no}` });
+        return;
+      }
+      runSearch({ kind: 'text', value: `${cand.artist} - ${cand.title}` });
+    },
+    [runSearch],
+  );
+
   return (
-    <div className="mx-auto max-w-7xl px-4 py-2 sm:px-6 sm:py-6">
-      <div className="mb-2 sm:mb-4">
+    <div className="mx-auto max-w-7xl px-4 py-1.5 sm:px-6 sm:py-6">
+      <div className="mb-1.5 sm:mb-4">
         <SearchBar
           compact
           initialValue={queryParam || barcodeParam}
@@ -453,24 +485,35 @@ export const Results: React.FC = () => {
       </div>
 
       {effective.fingerprint ? (
-        <FingerprintHeader
-          fingerprint={effective.fingerprint}
-          fpKey={effective.resolvedFpKey || fpKey}
-          currency={currency}
-          fx={fx}
-          isSaved={isSaved}
-          onPlayPreview={() => {
-            if (!effective.fingerprint?.preview_url) return;
-            setPreviewTrack({
-              url: effective.fingerprint.preview_url,
-              title: effective.fingerprint.track_name || effective.fingerprint.title,
-              artist: effective.fingerprint.artist,
-              coverUrl: effective.fingerprint.cover_url ?? null,
-            });
-          }}
-          onToggleSave={handleToggleSave}
-          onOpenAlert={() => setAlertOpen(true)}
-        />
+        <>
+          <FingerprintHeader
+            fingerprint={effective.fingerprint}
+            fpKey={effective.resolvedFpKey || fpKey}
+            currency={currency}
+            fx={fx}
+            isSaved={isSaved}
+            onPlayPreview={() => {
+              if (!effective.fingerprint?.preview_url) return;
+              setPreviewTrack({
+                url: effective.fingerprint.preview_url,
+                title: effective.fingerprint.track_name || effective.fingerprint.title,
+                artist: effective.fingerprint.artist,
+                coverUrl: effective.fingerprint.cover_url ?? null,
+              });
+            }}
+            onToggleSave={handleToggleSave}
+            onOpenAlert={() => setAlertOpen(true)}
+            onOpenArtwork={lightboxItems.length > 0 ? () => setLightboxOpen(true) : undefined}
+          />
+          {effective.fingerprint.candidates && effective.fingerprint.candidates.length > 0 && (
+            <ReleasePickerStrip
+              intent={effective.fingerprint.query_intent}
+              candidates={effective.fingerprint.candidates}
+              activeCatalogNo={effective.fingerprint.catalog_no}
+              onSelectCandidate={handleSelectCandidate}
+            />
+          )}
+        </>
       ) : effective.loading ? (
         <FingerprintHeaderSkeleton />
       ) : null}
@@ -527,7 +570,7 @@ export const Results: React.FC = () => {
       )}
 
       {!effective.loading && !effective.errorMessage && filtered.length > 0 && (
-        <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:mt-6 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+        <div className="mt-2 grid grid-cols-1 gap-2 sm:mt-6 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
           {filtered.map((item) => (
             <ListingCard key={item.id} listing={item} onViewBreakdown={setReceiptListing} />
           ))}
@@ -551,12 +594,27 @@ export const Results: React.FC = () => {
       />
       <ReceiptSheet
         listing={receiptListing}
+        fingerprint={effective.fingerprint}
         onClose={() => setReceiptListing(null)}
         onCompareForwarders={(l) => {
           setReceiptListing(null);
           setForwarderListing(l);
         }}
       />
+      {lightboxOpen && lightboxItems.length > 0 && (
+        <Suspense fallback={null}>
+          <LazyArtworkLightbox
+            open={lightboxOpen}
+            items={lightboxItems}
+            title={
+              effective.fingerprint
+                ? `${effective.fingerprint.artist} — ${effective.fingerprint.title}`
+                : ''
+            }
+            onClose={() => setLightboxOpen(false)}
+          />
+        </Suspense>
+      )}
       <ForwarderModal listing={forwarderListing} onClose={() => setForwarderListing(null)} />
       <AlertModal
         open={alertOpen}

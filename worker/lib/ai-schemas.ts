@@ -1,4 +1,5 @@
 import { Fingerprint, type FingerprintSchemaType } from '../../shared/schemas';
+import type { QueryIntent } from '../../shared/types';
 
 export const FINGERPRINT_JSON_SCHEMA = {
   type: 'object',
@@ -69,8 +70,61 @@ export function tryParseFingerprint(raw: string | null): FingerprintSchemaType |
   }
 }
 
+const DESCRIPTOR_WORDS_RE =
+  /\b(japanese pressing|uk pressing|us pressing|eu pressing|original pressing|first pressing|reissue|promo|broken beat|jazz fusion|city pop|dub|techno|house|ambient|post-punk|krautrock|shoegaze|soundtrack|ost|2xlp|3xlp|180g|180\s*g|gatefold|colored|coloured|limited edition|mono|stereo|remaster|box set|vinyl)\b/i;
+
+const SONG_HINT_RE =
+  /\b(song|track|single|feat\.?|ft\.?|remix|edit|version)\b/i;
+
+export function classifyQueryIntent(text: string): QueryIntent {
+  const cleaned = text.trim();
+  if (!cleaned) return 'descriptive';
+
+  const compactDigits = cleaned.replace(/[\s-]/g, '');
+  if (/^\d{8}$|^\d{12,14}$/.test(compactDigits)) {
+    return 'barcode';
+  }
+
+  if (/\s+[-–—]\s+/.test(cleaned) || /\s+by\s+/i.test(cleaned)) {
+    return 'artist_title';
+  }
+
+  const catMatch = cleaned.match(/^[A-Z]{2,8}[-]?(?:LP|EP|CD)?\d{2,6}[A-Z]?$/i);
+  if (catMatch) {
+    return 'catno';
+  }
+
+  if (SONG_HINT_RE.test(cleaned) || /^["“'].+["”']$/.test(cleaned)) {
+    return 'song_only';
+  }
+
+  if (DESCRIPTOR_WORDS_RE.test(cleaned) || /\bon\s+[A-Za-z0-9]/i.test(cleaned)) {
+    return 'descriptive';
+  }
+
+  const hasEmbeddedCatno = /\b[A-Z]{2,8}[-]?(?:LP|EP)?\d{2,5}[A-Z]?\b/.test(cleaned);
+  if (hasEmbeddedCatno) {
+    return 'catno';
+  }
+
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  const looksLikeName =
+    words.length >= 1 &&
+    words.length <= 3 &&
+    !/\b(cd|compact disc|mp3|flac|cassette|digital|recommend|similar|like|best|top|album|record|lp|ep)\b/i.test(
+      cleaned,
+    ) &&
+    !/\b(19[5-9]\d|20[0-2]\d)\b/.test(cleaned);
+  if (looksLikeName) {
+    return 'artist_only';
+  }
+
+  return 'descriptive';
+}
+
 export function deterministicHeuristicParse(text: string): FingerprintSchemaType {
   const cleaned = text.trim();
+  const intent = classifyQueryIntent(cleaned);
   const barcodeMatch = cleaned.match(/\b(\d{13}|\d{12}|\d{8})\b/);
   const catMatch = cleaned.match(/\b([A-Z]{2,8}[-]?(?:LP|EP|CD)?\d{2,5}[A-Z]?)\b/);
   const yearMatch = cleaned.match(/\b(19[5-9]\d|20[0-2]\d)\b/);
@@ -84,9 +138,18 @@ export function deterministicHeuristicParse(text: string): FingerprintSchemaType
   let title = cleaned;
   let confidence = isCdQuery ? 0.25 : catMatch ? 0.78 : 0.6;
   const dashSplit = cleaned.split(/\s+[-–—]\s+/);
+  const bySplit = cleaned.split(/\s+by\s+/i);
+
   if (dashSplit.length >= 2 && dashSplit[0] && dashSplit[1]) {
     artist = dashSplit[0].trim();
     title = dashSplit.slice(1).join(' - ').trim();
+  } else if (bySplit.length === 2 && bySplit[0] && bySplit[1]) {
+    title = bySplit[0].trim();
+    artist = bySplit[1].trim();
+  } else if (intent === 'artist_only') {
+    artist = cleaned;
+    title = cleaned;
+    confidence = 0.55;
   } else {
     const hasDescriptorOnly =
       /\b(japanese pressing|uk pressing|us pressing|original pressing|first pressing|reissue|promo)\b/i.test(
@@ -136,10 +199,12 @@ export function resolveDeterministicFingerprint(text: string): FingerprintSchema
     return null;
   }
 
+  const intent = classifyQueryIntent(cleaned);
   const parsed = deterministicHeuristicParse(cleaned);
   const hasBarcode = Boolean(parsed.barcode_ean);
   const hasCatno = Boolean(parsed.catalog_no);
   const hasArtistAndTitle =
+    intent === 'artist_title' &&
     parsed.artist !== 'Unknown Artist' &&
     parsed.artist.length >= 2 &&
     parsed.title.length >= 2 &&
@@ -159,4 +224,5 @@ export function resolveDeterministicFingerprint(text: string): FingerprintSchema
 
   return null;
 }
+
 

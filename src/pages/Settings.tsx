@@ -3,6 +3,7 @@ import { Download, RotateCcw, Trash2 } from 'lucide-react';
 import type { CurrencyCode } from '../../shared/types';
 import { COPY } from '../copy';
 import type { DownloadProgress, OfflineModelStatus } from '../lib/ai-worker';
+import { isNeuralSceneOcrConfigured } from '../lib/ocr';
 import { useAppStore, type ConditionFloor, type SaCity } from '../lib/store';
 
 const CITIES: SaCity[] = ['Pretoria / Johannesburg', 'Cape Town', 'Durban'];
@@ -25,6 +26,7 @@ const DEFAULT_PREFS = {
   showForwarders: true,
   offlinePreview: false,
   offlineHelperEnabled: false,
+  neuralOcrEnabled: false,
 };
 
 interface SwitchRowProps {
@@ -162,6 +164,7 @@ export const Settings: React.FC = () => {
     store.setShowForwarders(DEFAULT_PREFS.showForwarders);
     store.setOfflinePreview(DEFAULT_PREFS.offlinePreview);
     store.setOfflineHelperEnabled(DEFAULT_PREFS.offlineHelperEnabled);
+    store.setNeuralOcrEnabled(DEFAULT_PREFS.neuralOcrEnabled);
     setClearanceDraft(null);
     store.pushToast(COPY.settings.resetToast, 'gold');
   };
@@ -292,6 +295,18 @@ export const Settings: React.FC = () => {
             checked={store.offlineHelperEnabled}
             onChange={store.setOfflineHelperEnabled}
             helper={COPY.settings.offlineHelperToggleHelper}
+          />
+
+          <SwitchRow
+            id="pref-neural-ocr"
+            label={COPY.settings.sleeveOcrToggleLabel}
+            checked={store.neuralOcrEnabled}
+            onChange={store.setNeuralOcrEnabled}
+            helper={
+              isNeuralSceneOcrConfigured()
+                ? COPY.settings.sleeveOcrToggleHelper
+                : COPY.settings.sleeveOcrUnavailable
+            }
           />
 
           <p className="text-xs text-muted-foreground">

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bell, Disc3, Heart, Play } from 'lucide-react';
+import { Bell, Disc3, Heart, Play, ZoomIn } from 'lucide-react';
 import { Link } from 'react-router';
 import type { CurrencyCode, FingerprintData, FxRatesData } from '../../shared/types';
 import { COPY } from '../copy';
@@ -14,6 +14,7 @@ interface FingerprintHeaderProps {
   onPlayPreview: () => void;
   onToggleSave: () => void;
   onOpenAlert: () => void;
+  onOpenArtwork?: (() => void) | undefined;
 }
 
 export const FingerprintHeader: React.FC<FingerprintHeaderProps> = ({
@@ -25,40 +26,67 @@ export const FingerprintHeader: React.FC<FingerprintHeaderProps> = ({
   onPlayPreview,
   onToggleSave,
   onOpenAlert,
+  onOpenArtwork,
 }) => {
-  const showLowConfidence = fingerprint.confidence > 0 && fingerprint.confidence < 0.5;
+  const isArtistBrowse = fingerprint.query_intent === 'artist_only';
+  const showLowConfidence =
+    !isArtistBrowse && fingerprint.confidence > 0 && fingerprint.confidence < 0.5;
+  const hasArtwork = Boolean(fingerprint.cover_url || (fingerprint.gallery?.length ?? 0) > 0);
+  const metaParts = isArtistBrowse
+    ? [COPY.results.artistBrowseLabel, fingerprint.format]
+    : [
+        fingerprint.format,
+        fingerprint.label,
+        fingerprint.catalog_no,
+        fingerprint.press_year,
+        fingerprint.barcode_ean,
+      ].filter(Boolean);
+
   return (
-    <section className="rounded-lg border border-border bg-card p-2.5 sm:p-5">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
+    <section className="rounded-lg border border-border bg-card p-2 sm:p-5">
+      <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
         <div className="flex items-start gap-2.5 sm:gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md bg-secondary sm:h-20 sm:w-20">
-            {fingerprint.cover_url ? (
+          {hasArtwork && onOpenArtwork ? (
+            <button
+              type="button"
+              onClick={onOpenArtwork}
+              aria-label={COPY.results.artworkZoomAria}
+              className="group relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md bg-secondary cursor-pointer sm:h-20 sm:w-20"
+            >
               <img
-                src={fingerprint.cover_url}
+                src={fingerprint.cover_url || fingerprint.gallery![0]!.url}
                 alt={fingerprint.title}
                 referrerPolicy="no-referrer"
                 className="h-full w-full object-cover"
               />
-            ) : (
-              <Disc3 className="h-6 w-6 text-primary/70 sm:h-9 sm:w-9" />
-            )}
-          </div>
+              <span className="absolute inset-0 flex items-center justify-center bg-black/0 text-white opacity-0 transition-all group-hover:bg-black/40 group-hover:opacity-100">
+                <ZoomIn className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </button>
+          ) : (
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md bg-secondary sm:h-20 sm:w-20">
+              {fingerprint.cover_url ? (
+                <img
+                  src={fingerprint.cover_url}
+                  alt={fingerprint.title}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <Disc3 className="h-6 w-6 text-primary/70 sm:h-9 sm:w-9" aria-hidden="true" />
+              )}
+            </div>
+          )}
 
           <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-medium text-primary">{fingerprint.artist}</p>
+            <p className="truncate text-xs font-medium text-primary">
+              {isArtistBrowse ? COPY.results.artistBrowseLabel : fingerprint.artist}
+            </p>
             <h1 className="truncate font-display text-lg font-bold leading-tight text-foreground sm:whitespace-normal sm:text-2xl">
               {fingerprint.title}
             </h1>
             <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground sm:mt-1.5 sm:whitespace-normal">
-              {[
-                fingerprint.format,
-                fingerprint.label,
-                fingerprint.catalog_no,
-                fingerprint.press_year,
-                fingerprint.barcode_ean,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+              {metaParts.join(' · ')}
             </p>
 
             {showLowConfidence && (
@@ -67,7 +95,7 @@ export const FingerprintHeader: React.FC<FingerprintHeaderProps> = ({
               </p>
             )}
 
-            {fingerprint.market_range_zar && (
+            {fingerprint.market_range_zar && !isArtistBrowse && (
               <p className="mt-0.5 truncate font-mono text-xs tabular-nums text-muted-foreground sm:mt-2 sm:whitespace-normal">
                 {COPY.results.marketRangePrefix} {COPY.results.marketLow}{' '}
                 {formatMoneyFromZar(fingerprint.market_range_zar.low, currency, fx)}
@@ -91,7 +119,7 @@ export const FingerprintHeader: React.FC<FingerprintHeaderProps> = ({
         </div>
 
         <div className="no-scrollbar flex shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto sm:flex-wrap sm:gap-2 sm:overflow-visible">
-          {fingerprint.preview_url && (
+          {fingerprint.preview_url && !isArtistBrowse && (
             <button
               type="button"
               onClick={onPlayPreview}
@@ -126,12 +154,14 @@ export const FingerprintHeader: React.FC<FingerprintHeaderProps> = ({
             <span>{COPY.results.alertButton}</span>
           </button>
 
-          <Link
-            to={`/record/${encodeURIComponent(fpKey || 'detail')}`}
-            className="flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-md border border-border px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground sm:px-3.5"
-          >
-            {COPY.results.releaseSheet}
-          </Link>
+          {!isArtistBrowse && (
+            <Link
+              to={`/record/${encodeURIComponent(fpKey || 'detail')}`}
+              className="flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-md border border-border px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground sm:px-3.5"
+            >
+              {COPY.results.releaseSheet}
+            </Link>
+          )}
         </div>
       </div>
     </section>

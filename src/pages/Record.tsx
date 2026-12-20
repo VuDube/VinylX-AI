@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Bell, Disc3, Heart, Play } from 'lucide-react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Bell, Disc3, Heart, Play, ZoomIn } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router';
 import { forwarderLandedCost, landedCost } from '../../shared/landed-cost';
 import type { FingerprintData, ListingData } from '../../shared/types';
@@ -12,6 +12,8 @@ import { COPY } from '../copy';
 import { db } from '../lib/db';
 import { formatMoneyFromZar } from '../lib/fx-display';
 import { useAppStore } from '../lib/store';
+
+const LazyArtworkLightbox = lazy(() => import('../components/ArtworkLightbox'));
 
 export const RecordPage: React.FC = () => {
   const { id: rawId } = useParams();
@@ -45,6 +47,7 @@ export const RecordPage: React.FC = () => {
   const [receiptListing, setReceiptListing] = useState<ListingData | null>(null);
   const [forwarderListing, setForwarderListing] = useState<ListingData | null>(null);
   const [alertOpen, setAlertOpen] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
 
   useEffect(() => {
     if (!decodedId) return;
@@ -98,6 +101,12 @@ export const RecordPage: React.FC = () => {
   const fp = hydrated.id === decodedId && hydrated.fp ? hydrated.fp : storeFp;
   const listings =
     hydrated.id === decodedId && hydrated.fp ? hydrated.listings : storeFp ? storeListings : [];
+  const lightboxItems = useMemo(() => {
+    if (!fp) return [];
+    if (fp.gallery && fp.gallery.length > 0) return fp.gallery;
+    if (fp.cover_url) return [{ url: fp.cover_url, label: COPY.results.lightboxTitle, types: ['Front'] }];
+    return [];
+  }, [fp]);
   const isHydrating = Boolean(decodedId && !fp && (hydrated.id !== decodedId || hydrated.loading));
 
   const activeCrateId = decodedId || (fp ? `${fp.artist}-${fp.title}` : '');
@@ -221,18 +230,28 @@ export const RecordPage: React.FC = () => {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
         <aside className="lg:sticky lg:top-24 lg:col-span-4 lg:self-start">
           <div className="rounded-lg border border-border bg-card p-4 sm:p-5">
-            <div className="flex aspect-square items-center justify-center overflow-hidden rounded-md bg-secondary">
-              {fp.cover_url ? (
+            {lightboxItems.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(true)}
+                aria-label={COPY.results.artworkZoomAria}
+                className="group relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-md bg-secondary cursor-pointer"
+              >
                 <img
-                  src={fp.cover_url}
+                  src={lightboxItems[0]!.url}
                   alt={fp.title}
                   referrerPolicy="no-referrer"
                   className="h-full w-full object-cover"
                 />
-              ) : (
-                <Disc3 className="h-14 w-14 text-primary/70" />
-              )}
-            </div>
+                <span className="absolute bottom-2 right-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-sm transition-transform group-hover:scale-105">
+                  <ZoomIn className="h-4 w-4" aria-hidden="true" />
+                </span>
+              </button>
+            ) : (
+              <div className="flex aspect-square items-center justify-center overflow-hidden rounded-md bg-secondary">
+                <Disc3 className="h-14 w-14 text-primary/70" aria-hidden="true" />
+              </div>
+            )}
 
             <p className="mt-4 text-xs font-medium text-primary">{fp.artist}</p>
             <h1 className="font-display text-2xl font-bold text-foreground">{fp.title}</h1>
@@ -453,12 +472,24 @@ export const RecordPage: React.FC = () => {
 
       <ReceiptSheet
         listing={receiptListing}
+        fingerprint={fp}
         onClose={() => setReceiptListing(null)}
         onCompareForwarders={(l) => {
           setReceiptListing(null);
           setForwarderListing(l);
         }}
       />
+
+      {lightboxOpen && lightboxItems.length > 0 && (
+        <Suspense fallback={null}>
+          <LazyArtworkLightbox
+            open={lightboxOpen}
+            items={lightboxItems}
+            title={`${fp.artist} — ${fp.title}`}
+            onClose={() => setLightboxOpen(false)}
+          />
+        </Suspense>
+      )}
 
       <ForwarderModal listing={forwarderListing} onClose={() => setForwarderListing(null)} />
 
