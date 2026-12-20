@@ -80,6 +80,22 @@ if (cfg) {
   if (!Array.isArray(cfg.triggers?.crons) || cfg.triggers.crons.length !== 2) {
     errors.push('wrangler.jsonc must declare exactly 2 cron triggers');
   }
+  if (Array.isArray(cfg.kv_namespaces)) {
+    for (const kv of cfg.kv_namespaces) {
+      if (typeof kv?.id !== 'string' || !/^[0-9a-f]{32}$/i.test(kv.id)) {
+        errors.push(
+          `wrangler.jsonc kv_namespaces[${kv?.binding ?? 'unknown'}].id must be a valid 32-char hex KV ID (got "${kv?.id ?? ''}")`,
+        );
+      }
+    }
+  }
+}
+
+if (fs.existsSync('package.json')) {
+  const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+  if (typeof pkg.packageManager !== 'string' || !pkg.packageManager.startsWith('npm@')) {
+    errors.push('package.json must declare "packageManager": "npm@..." so Workers Builds ignores stray lockfiles');
+  }
 }
 
 if (fs.existsSync('shared/config-bundle.json')) {

@@ -15,6 +15,7 @@ export default defineConfig(() => {
         manifest: false,
         workbox: {
           globPatterns: ['**/*.{js,css,html,woff2,svg,png,webmanifest}'],
+          globIgnores: ['assets/aistudio/**/*'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
           runtimeCaching: [
@@ -79,6 +80,17 @@ export default defineConfig(() => {
           const html = fs.readFileSync(htmlPath, 'utf8');
           if (!html.includes('rel="preload" as="font"')) {
             fs.writeFileSync(htmlPath, html.replace('</head>', `    ${tags}\n  </head>`), 'utf8');
+          }
+        },
+      },
+      {
+        name: 'exclude-aistudio-assets',
+        apply: 'build',
+        closeBundle(error?: Error): void {
+          if (error) return;
+          const aiStudioDistDir = path.resolve(import.meta.dirname, 'dist', 'assets', 'aistudio');
+          if (fs.existsSync(aiStudioDistDir)) {
+            fs.rmSync(aiStudioDistDir, { recursive: true, force: true });
           }
         },
       },

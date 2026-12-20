@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
       - run: npm ci
       - run: node scripts/config-audit.mjs
@@ -27,6 +27,7 @@ jobs:
       - run: node scripts/eval-cactus-golden.mjs --dry-run
       - run: npm run build
       - run: node scripts/check-bundle-budget.mjs
+      - run: npx wrangler deploy --dry-run
       - run: npx playwright install --with-deps chromium webkit
       # Runs full 8-viewport responsive matrix (320/360/375/390/768/1024/1440/1920), a11y, and Phase 1-4 E2E
       - run: npm run test:e2e

@@ -15,7 +15,7 @@
   "kv_namespaces": [
     {
       "binding": "VINYLX_CACHE",
-      "id": "<CREATE_VIA_DASHBOARD_RUNBOOK_STEP_3>"
+      "id": "3cf0ae53812644eb803706c5e1cf103e"
     }
   ],
   "triggers": {

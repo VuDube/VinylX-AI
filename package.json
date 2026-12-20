@@ -3,8 +3,9 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "packageManager": "npm@10.9.2",
   "engines": {
-    "node": ">=22.12"
+    "node": ">=24.0.0"
   },
   "scripts": {
     "dev": "node scripts/sync-config.mjs && tsx server.ts",
