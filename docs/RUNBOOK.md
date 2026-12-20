@@ -4,10 +4,10 @@
 
 1. **GitHub Public Repository (C17):** Ensure the repository on GitHub is set to **Public** so GitHub Actions free minutes apply without billing and jsDelivr/raw shards remain accessible.
 2. **GitHub Secrets:** Under *Settings -> Secrets and variables -> Actions*, add `DISCOGS_TOKEN` (from `discogs.com -> Settings -> Developers -> Generate token`). Create a fine-grained PAT scoped only to this repository with **Contents: Read and write** and save it for Worker setup (`GH_DISPATCH_TOKEN`).
-3. **Cloudflare KV Namespace:** In the Cloudflare Dashboard, navigate to *Storage & Databases -> KV*, create namespace `vinylx-cache`, copy its ID into `wrangler.jsonc` (`VINYLX_CACHE`), and commit.
+3. **Cloudflare KV Namespace:** In the Cloudflare Dashboard, navigate to *Storage & Databases -> KV*, confirm namespace `VinylX-AI` (`3cf0ae53812644eb803706c5e1cf103e`) is bound to `VINYLX_CACHE` in `wrangler.jsonc`.
 4. **Cloudflare Turnstile:** Create widget `vinylx` (mode: **Managed**) for `<app>.<subdomain>.workers.dev`. Copy the **Site Key** (`VITE_TURNSTILE_SITE_KEY` build var) and **Secret Key** (`TURNSTILE_SECRET_KEY` Worker secret).
 5. **Cloudflare AI Gateway:** Under *AI -> AI Gateway*, create gateway `vinylx`. Enable **Caching** (24 h TTL) and **Rate Limiting** (60 req/min per IP). Confirm `AI_GATEWAY_ID="vinylx"` in `wrangler.jsonc`.
-6. **Workers Builds Import:** Under *Workers & Pages -> Create -> Import from GitHub*, connect `vinylx-ai`, set branch `main`, build command `npm run build`, deploy command `npx wrangler deploy`, Node version `22`.
+6. **Workers Builds Import:** Under *Workers & Pages -> Create -> Import from GitHub*, connect `vinylx-ai`, set branch `main`, build command `npm run build`, deploy command `npx wrangler deploy`, Node version `24`. Ensure `bun.lock` / `bun.lockb` are **not** tracked in GitHub (`git rm -f bun.lock`) so Workers Builds uses `npm ci` against `package-lock.json` (`packageManager: "npm@10.9.2"`). *Optional safeguard:* set build env var `SKIP_DEPENDENCY_INSTALL=true` and build command `npm ci && npm run build`.
 7. **Worker Variables & Secrets:** Set `DISCOGS_TOKEN`, `GH_DISPATCH_TOKEN`, `TURNSTILE_SECRET_KEY`, and optional `GROQ_API_KEY` / `GEMINI_API_KEY`. Update `GH_OWNER` in `wrangler.jsonc` to your GitHub username/org.
 8. **Enable Workflows:** Under GitHub *Actions*, enable workflows and trigger `fx-daily`, `stores-sync`, and `discogs-dumps-monthly` once via *Run workflow*.
 

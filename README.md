@@ -33,8 +33,8 @@ Open `http://localhost:3000`. All API routes (`/api/*`) run through the local br
 
 ## Deployment Summary
 
-1. Push this **public** repository to GitHub (`main`).
-2. Follow `docs/RUNBOOK.md` to create the KV namespace (`vinylx-cache`), Turnstile widget, AI Gateway (`vinylx`), and Workers Builds Git import inside the Cloudflare Dashboard (no CLI required).
+1. Push this **public** repository to GitHub (`main`). Keep `package-lock.json` as the sole lockfile (never commit `bun.lock` / `bun.lockb`; all workflows and Workers Builds run Node 24 + `npm ci`).
+2. Follow `docs/RUNBOOK.md` to confirm the KV namespace (`VinylX-AI`), Turnstile widget, AI Gateway (`vinylx`), and Workers Builds Git import inside the Cloudflare Dashboard (no CLI required).
 3. Enable GitHub Actions and add `DISCOGS_TOKEN` (repository secret) plus `GH_DISPATCH_TOKEN` (Worker secret).
 
 ## License
