@@ -89,6 +89,15 @@ if (cfg) {
       }
     }
   }
+  if (cfg.exports && typeof cfg.exports === 'object') {
+    for (const [exportName, entry] of Object.entries(cfg.exports)) {
+      if (!entry || entry.type !== 'durable-object' || entry.state !== 'deleted') {
+        errors.push(
+          `wrangler.jsonc exports.${exportName} must only be a durable-object deletion tombstone (state: "deleted") per C2`,
+        );
+      }
+    }
+  }
 }
 
 if (fs.existsSync('package.json')) {

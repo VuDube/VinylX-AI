@@ -141,7 +141,7 @@ function buildLocalEnv(): Env {
   return {
     VINYLX_CACHE: localKv,
     AI_GATEWAY_ID: 'vinylx',
-    GH_OWNER: process.env.GH_OWNER ?? '<github-owner>',
+    GH_OWNER: process.env.GH_OWNER ?? 'VuDube',
     GH_REPO: process.env.GH_REPO ?? 'vinylx-ai',
     DISPLAY_CURRENCY_DEFAULT: 'ZAR',
     ...(process.env.DISCOGS_TOKEN ? { DISCOGS_TOKEN: process.env.DISCOGS_TOKEN } : {}),

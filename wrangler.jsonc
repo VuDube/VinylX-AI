@@ -18,6 +18,12 @@
       "id": "3cf0ae53812644eb803706c5e1cf103e"
     }
   ],
+  "exports": {
+    "GlobalDurableObject": {
+      "type": "durable-object",
+      "state": "deleted"
+    }
+  },
   "triggers": {
     "crons": ["10 6 * * *", "20 6 * * *"]
   },

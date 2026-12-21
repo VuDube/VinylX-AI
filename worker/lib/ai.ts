@@ -14,7 +14,13 @@ import {
   tryParseFingerprint,
 } from './ai-schemas';
 import { P_AUDITOR, P_RESOLVER, P_VISION } from './prompts';
-import { computeActualNeurons, NEURON_RATES, sharedGovernor, type RequestBudget } from './quota';
+import {
+  computeActualNeurons,
+  consumeSubrequest,
+  NEURON_RATES,
+  sharedGovernor,
+  type RequestBudget,
+} from './quota';
 
 const TEXT_MODEL = '@cf/qwen/qwen3-30b-a3b-fp8';
 const VISION_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
@@ -69,60 +75,78 @@ async function runWorkersAiChat(
   return res?.response ?? res?.result?.response ?? null;
 }
 
-async function runOptionalGroqText(env: Env, text: string): Promise<string | null> {
+async function runOptionalGroqText(
+  env: Env,
+  text: string,
+  budget?: RequestBudget,
+): Promise<string | null> {
   if (!env.GROQ_API_KEY) return null;
-  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${env.GROQ_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: 'llama-3.3-70b-versatile',
-      temperature: 0.1,
-      max_tokens: 400,
-      response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: P_RESOLVER },
-        { role: 'user', content: text },
-      ],
-    }),
-  });
-  if (!res.ok) return null;
-  const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-  return json.choices?.[0]?.message?.content ?? null;
+  if (budget && !consumeSubrequest(budget)) return null;
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.GROQ_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'llama-3.3-70b-versatile',
+        temperature: 0.1,
+        max_tokens: 400,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: P_RESOLVER },
+          { role: 'user', content: text },
+        ],
+      }),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+    return json.choices?.[0]?.message?.content ?? null;
+  } catch {
+    return null;
+  }
 }
 
 async function runDirectGeminiRest(
   env: Env,
   input: { systemInstruction: string; text?: string; imageBase64?: string },
+  budget?: RequestBudget,
 ): Promise<string | null> {
   if (!env.GEMINI_API_KEY || env.GEMINI_API_KEY === 'MY_GEMINI_API_KEY') return null;
-  const parts: Array<Record<string, unknown>> = [];
-  if (input.imageBase64) {
-    parts.push({
-      inlineData: {
-        mimeType: 'image/jpeg',
-        data: input.imageBase64.replace(/^data:image\/[a-zA-Z+]+;base64,/, ''),
-      },
-    });
-  }
-  parts.push({ text: input.text ?? 'Return valid JSON matching the schema.' });
+  if (budget && !consumeSubrequest(budget)) return null;
+  try {
+    const parts: Array<Record<string, unknown>> = [];
+    if (input.imageBase64) {
+      parts.push({
+        inlineData: {
+          mimeType: 'image/jpeg',
+          data: input.imageBase64.replace(/^data:image\/[a-zA-Z+]+;base64,/, ''),
+        },
+      });
+    }
+    parts.push({ text: input.text ?? 'Return valid JSON matching the schema.' });
 
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: input.systemInstruction }] },
-        contents: [{ role: 'user', parts }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
-      }),
-    },
-  );
-  if (!res.ok) return null;
-  const json = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  return json.candidates?.[0]?.content?.parts?.[0]?.text ?? null;
+    const res = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': env.GEMINI_API_KEY,
+        },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: input.systemInstruction }] },
+          contents: [{ role: 'user', parts }],
+          generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
+        }),
+      },
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    return json.candidates?.[0]?.content?.parts?.[0]?.text ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function resolveFingerprintWithAi(
@@ -185,10 +209,14 @@ export async function resolveFingerprintWithAi(
           imageBase64: input.imageBase64,
           mimeType: 'image/jpeg',
         })
-      : await runDirectGeminiRest(env, {
-          systemInstruction: P_VISION,
-          imageBase64: input.imageBase64,
-        });
+      : await runDirectGeminiRest(
+          env,
+          {
+            systemInstruction: P_VISION,
+            imageBase64: input.imageBase64,
+          },
+          budget,
+        );
     fp = tryParseFingerprint(gemRaw);
     if (fp) return { fingerprint: fp, aiUsed: true };
 
@@ -240,12 +268,12 @@ export async function resolveFingerprintWithAi(
   }
   if (fp) return { fingerprint: fp, aiUsed: true };
 
-  fp = tryParseFingerprint(await runOptionalGroqText(env, query));
+  fp = tryParseFingerprint(await runOptionalGroqText(env, query, budget));
   if (fp) return { fingerprint: fp, aiUsed: true };
 
   const gemRaw = env.LOCAL_GEMINI_RUNNER
     ? await env.LOCAL_GEMINI_RUNNER({ kind: 'text', systemInstruction: P_RESOLVER, text: query })
-    : await runDirectGeminiRest(env, { systemInstruction: P_RESOLVER, text: query });
+    : await runDirectGeminiRest(env, { systemInstruction: P_RESOLVER, text: query }, budget);
   fp = tryParseFingerprint(gemRaw);
   if (fp) return { fingerprint: fp, aiUsed: true };
 
@@ -291,7 +319,14 @@ export async function auditListingWithAi(
           systemInstruction: P_AUDITOR,
           text: prompt,
         })
-      : null;
+      : await runDirectGeminiRest(
+          env,
+          {
+            systemInstruction: P_AUDITOR,
+            text: prompt,
+          },
+          budget,
+        );
 
   if (!raw) return null;
   try {

@@ -17,6 +17,14 @@ export function health(c: Context<{ Bindings: Env }>) {
         c.env.ENABLE_WEB_PUSH === 'true' &&
         Boolean(c.env.VAPID_PUBLIC_KEY) &&
         Boolean(c.env.VAPID_PRIVATE_KEY),
+      discogs: Boolean(c.env.DISCOGS_TOKEN),
+      turnstile: Boolean(c.env.TURNSTILE_SECRET_KEY),
+      deepScan: Boolean(
+        c.env.GH_DISPATCH_TOKEN && c.env.GH_OWNER && c.env.GH_OWNER !== '<github-owner>',
+      ),
+      aiFallback: Boolean(
+        c.env.GROQ_API_KEY || (c.env.GEMINI_API_KEY && c.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'),
+      ),
     },
   });
 }

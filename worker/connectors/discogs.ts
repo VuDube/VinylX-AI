@@ -2,7 +2,7 @@ import type { Env } from '../env';
 import { cacheGetJson, cachePutJson } from '../lib/cache';
 import { consumeSubrequest, type RequestBudget } from '../lib/quota';
 
-const DISCOGS_UA = 'VinylX-AI/1.0 (+https://github.com/vinylx-ai/vinylx-ai)';
+const DISCOGS_UA = 'VinylX-AI/1.0 (+https://github.com/VuDube/vinylx-ai)';
 
 export interface DiscogsReleaseDetails {
   id: number;
